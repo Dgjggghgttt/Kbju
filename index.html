@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, ">
-<title>КБЖУ — дневник v20</title>
+<title>КБЖУ — дневник v1</title>
 <meta name="theme-color" content="#3c6e47">
 <meta name="application-name" content="КБЖУ — дневник">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="КБЖУ v19">
-<meta name="application-version" content="14">
+<meta name="apple-mobile-web-app-title" content="КБЖУ v1">
+<meta name="application-version" content="1">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 20">
+  <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 19</span>
+    <span class="app-build-version">ВЕРСИЯ 1</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -363,7 +363,7 @@ function autoGoalPlan(mode){
   var e=estimateMaintenanceKcal(), maintenance=(e&&e.kcal)||goals.maintenanceKcal||2000, kg=bodyKgNow()||77;
   var deficit=0, rate='';
   if(mode==='cut'){deficit=kg*0.02*7700/30.4375;rate='дефицит для снижения ≈2% массы в месяц';}
-  else if(mode==='supercut'){deficit=kg*0.04*7700/30.4375;rate='дефицит для снижения ≈4% массы в месяц';}
+  else if(mode==='customcut'){var monthly=Math.max(0,Number(goals.monthlyLossKg)||kg*0.02);deficit=monthly*7700/30.4375;rate='цель снижения '+monthly.toFixed(1)+' кг в месяц';}
   else if(mode==='bulk'){rate='профицит +150 ккал';}
   else if(mode==='recomp'){deficit=kg*0.01*7700/30.4375;rate='небольшой дефицит ≈1% массы в месяц';}
   else {mode='maintain';rate='энергетическое поддержание';}
@@ -1640,7 +1640,6 @@ function formatPortionLine(p, grams){
 /* ---------------- render ---------------- */
 function render(){
   document.body.classList.toggle('compact-mode', !!sGet('compact-interface',false));
-  applyTabPreferences();
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===activeTab));
   var rcEl = document.getElementById('receipt');
   if(rcEl) rcEl.style.display = activeTab==='workouts' ? 'none' : '';
@@ -2429,11 +2428,12 @@ function jointLoadCard(){
 }
 function tenPercentProjectionCard(){
   var kg=bodyKgNow(),bf=bodyFatPercent(),lean=kg*(1-bf/100),target=lean/0.9,loss=Math.max(0,kg-target);
-  var a=avgWeightInRange(shiftDate(todayStr(),-7),shiftDate(todayStr(),-1)),b=avgWeightInRange(shiftDate(todayStr(),-28),shiftDate(todayStr(),-8));
-  var rate=a&&b&&a.n>=3&&b.n>=3?(b.avg-a.avg)/3:null,days=null;
-  if(loss<=0.05)days=0;else if(rate!==null&&rate>0.05)days=Math.ceil(loss/rate*7);
+  var first=avgWeightInRange(shiftDate(todayStr(),-30),shiftDate(todayStr(),-24));
+  var last=avgWeightInRange(shiftDate(todayStr(),-6),todayStr());
+  var rate=first&&last&&first.n>=2&&last.n>=2?(first.avg-last.avg)*30/24:null,days=null;
+  if(loss<=0.05)days=0;else if(rate!==null&&rate>0.05)days=Math.ceil(loss/(rate/30));
   var date=days===null?'—':fmtDateHuman(shiftDate(todayStr(),days));
-  return '<div class="card" style="display:flex;justify-content:space-between;align-items:center;"><b>'+date+'</b><b>'+(days===null?'—':days)+' дней осталось</b></div>';
+  return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><b>'+date+'</b><b>'+(days===null?'—':days)+' дней осталось</b></div><div style="font-size:11px;color:var(--muted);margin-top:6px;">До 10% жира · прогноз по изменению среднего веса за последние 30 дней</div></div>';
 }
 
 function exerciseHistoryCard(){
@@ -2885,16 +2885,13 @@ function openRecipeForm(seedEntries){
   renderSheet();
 }
 
-var tabPreferences = sGet('tabPreferences', {order:['diary','workouts','products','report'],hidden:[]});
+var tabPreferences = {order:['diary','workouts','products','report'],hidden:[]};
 if(!Array.isArray(tabPreferences.order))tabPreferences.order=['diary','workouts','products','report'];
 if(tabPreferences.order.indexOf('workouts')<0)tabPreferences.order.splice(1,0,'workouts');
 if(!Array.isArray(tabPreferences.hidden))tabPreferences.hidden=[];
-function saveTabPreferences(){sSet('tabPreferences',tabPreferences);}
-function renderTabPreferences(){
-  var labels={diary:'Дневник',workouts:'Тренировки',products:'Продукты',report:'Отчёт'};
-  return '<div class="card" style="margin-bottom:10px;"><b style="font-size:13px;">Настройка вкладок</b><div style="font-size:11px;color:var(--muted);margin:4px 0 8px;">Меняй порядок и скрывай ненужные вкладки</div>'+tabPreferences.order.map(function(k,i){return '<div style="display:flex;align-items:center;gap:7px;padding:5px 0;border-top:1px solid var(--line);"><label style="flex:1;font-size:12px;"><input type="checkbox" data-tab-visible="'+k+'" '+(tabPreferences.hidden.indexOf(k)<0?'checked':'')+'> '+labels[k]+'</label><button class="btn ghost" data-tab-up="'+i+'" '+(i===0?'disabled':'')+'>↑</button><button class="btn ghost" data-tab-down="'+i+'" '+(i===tabPreferences.order.length-1?'disabled':'')+'>↓</button></div>';}).join('')+'</div>';
-}
-function applyTabPreferences(){var nav=document.querySelector('nav.tabs');if(!nav)return;tabPreferences.order.forEach(function(k){var b=nav.querySelector('[data-tab="'+k+'"]');if(b)nav.appendChild(b);});nav.querySelectorAll('button').forEach(function(b){b.style.display=tabPreferences.hidden.indexOf(b.dataset.tab)>=0?'none':'';});if(tabPreferences.hidden.indexOf(activeTab)>=0){activeTab=tabPreferences.order.find(function(k){return tabPreferences.hidden.indexOf(k)<0;})||'diary';}}
+function saveTabPreferences(){}
+function renderTabPreferences(){return ''; }
+function applyTabPreferences(){}
 
 function trainingJournalList(){var a=sGet('trainingSessions',[]);if(!Array.isArray(a))return [];var changed=false;var seenSessions={},deduped=[];a.forEach(function(session){var sig=(session.date||'')+'|'+(session.sets||[]).map(function(x){return exerciseMatchKey(x.name)+'@'+(+x.weight||0)+'x'+(+x.reps||0);}).sort().join(';');if((session.sets||[]).length&&seenSessions[sig]){changed=true;var old=deduped[seenSessions[sig]-1];if((+session.started||0)>(+old.started||0)){deduped[seenSessions[sig]-1]=session;}return;}if((session.sets||[]).length)seenSessions[sig]=deduped.length+1;deduped.push(session);});a=deduped;a.forEach(function(session){(session.sets||[]).forEach(function(x){if(/гантел/i.test(x.name||'')&&Math.abs((+x.weight||0)-13)<0.001){x.weight=13.5;changed=true;}if(isBodyweightName(x.name)){var bw=bodyKgAtDate(session.date);if(bw!=null&&Math.abs((+x.weight||0)-bw)>0.05){x.weight=bw;changed=true;}}});});if(changed)sSet('trainingSessions',a);return a;}
 function saveTrainingJournalSession(st,finished){
@@ -3009,7 +3006,7 @@ function workoutRestAnalysisCard(){
     var by={};(s.sets||[]).forEach(function(x){var k=String(x.exerciseId||exerciseMatchKey(x.name));(by[k]||(by[k]=[])).push(x);});
     Object.keys(by).forEach(function(k){var xs=by[k].sort(function(a,b){return (+a.set||0)-(+b.set||0);});for(var i=1;i<xs.length;i++){var rest=Number(xs[i-1].actualRestSeconds);if(rest>0)pairs.push({rest:rest,delta:(+xs[i].reps||0)-(+xs[i-1].reps||0)});}});
   });
-  if(!pairs.length)return '<div class="section-title">Паузы и повторения</div><div class="card"><div style="font-size:12px;color:var(--muted);">Паузы автоматически измеряются секундомером между завершением подхода и началом следующего. Данные появятся после новых тренировок.</div></div>';
+  if(!pairs.length)return '';
   var bins=[{label:'до 2 мин',min:0,max:119},{label:'2–3 мин',min:120,max:179},{label:'3 мин и более',min:180,max:9999}];
   var rows=bins.map(function(b){var a=pairs.filter(function(x){return x.rest>=b.min&&x.rest<=b.max;});if(!a.length)return '';var avg=a.reduce(function(t,x){return t+x.delta;},0)/a.length;return '<div class="entry"><div class="name">'+b.label+'<div style="font-size:10px;color:var(--muted);">'+a.length+' переходов между подходами</div></div><div class="kcal">'+(avg>0?'+':'')+round(avg*10)/10+' повт.</div></div>';}).join('');
   return '<div class="section-title">Паузы и повторения</div><div class="card"><div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Среднее изменение повторений в следующем подходе при разной длительности отдыха. Чем больше записей, тем надёжнее вывод.</div>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:6px;">Пока данных мало — не делаем жёстких выводов. При падении повторений на 20% и более следующая пауза автоматически увеличивается минимум до 3 минут.</div></div>';
@@ -3130,12 +3127,9 @@ function renderProductsTab(content, fab){
       groupsHtml += '<div class="section-title">'+g.title+' ('+g.items.length+')</div><div class="card">'+g.items.map(prodRow).join('')+'</div>';
     });
   }
-  content.innerHTML = `${renderTabPreferences()}<div class="section-title">Моя база продуктов (на 100 г)</div>
+  content.innerHTML = `<div class="section-title">Моя база продуктов (на 100 г)</div>
     <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">🥕 — сырьё (купить, чтобы потом приготовить). Остальное — готовое к еде.</div>
     ${groupsHtml}`;
-  content.querySelectorAll('[data-tab-visible]').forEach(function(el){el.onchange=function(){var k=el.dataset.tabVisible;if(el.checked)tabPreferences.hidden=tabPreferences.hidden.filter(function(x){return x!==k;});else{if(tabPreferences.order.filter(function(x){return x!==k&&tabPreferences.hidden.indexOf(x)<0;}).length===0){el.checked=true;showToast('Нельзя скрыть все вкладки');return;}if(activeTab===k)activeTab='diary';tabPreferences.hidden.push(k);}saveTabPreferences();applyTabPreferences();render();};});
-  content.querySelectorAll('[data-tab-up]').forEach(function(b){b.onclick=function(){var i=+b.dataset.tabUp;if(i>0){var a=tabPreferences.order.splice(i,1)[0];tabPreferences.order.splice(i-1,0,a);saveTabPreferences();render();applyTabPreferences();}};});
-  content.querySelectorAll('[data-tab-down]').forEach(function(b){b.onclick=function(){var i=+b.dataset.tabDown;if(i<tabPreferences.order.length-1){var a=tabPreferences.order.splice(i,1)[0];tabPreferences.order.splice(i+1,0,a);saveTabPreferences();render();applyTabPreferences();}};});
   content.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openProductForm(products.find(p=>p.id===b.dataset.edit)));
   content.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     products = products.filter(p=>p.id!==b.dataset.del);
@@ -3681,7 +3675,7 @@ function renderWeightTab(content, fab, append){
         <div class="kcal" style="font-size:13px;">${info.date}</div>
       </div>`;
     }
-    var kgSign = proj.kgLeft > 0 ? '−' + proj.kgLeft : (proj.kgLeft < 0 ? '+' + Math.abs(proj.kgLeft) : '0');
+    var kgSign = proj.kgLeft > 0 ? '−' + (Math.round(proj.kgLeft*10)/10).toFixed(1) : (proj.kgLeft < 0 ? '+' + (Math.round(Math.abs(proj.kgLeft)*10)/10).toFixed(1) : '0.0');
     projHtml = `<div class="card">
       <div class="entry"><div class="name">Сейчас</div><div class="kcal">${proj.current} кг</div></div>
       <div class="entry"><div class="name">Цель</div><div class="kcal">${proj.target} кг (${kgSign} кг)</div></div>
@@ -5364,19 +5358,20 @@ function openEquipmentSettings(){
 function openGoalsForm(){
   const root=document.getElementById('modalRoot');
   var mode=goals.autoMode||'cut';
-  if(mode==='super_cut')mode='supercut';
+  if(mode==='super_cut'||mode==='supercut')mode='cut';
   var plan=autoGoalPlan(mode), preview=macrosFromDeficitPlan(plan.kcal,mode);
   root.innerHTML=`
     <div class="overlay" id="ov"><div class="sheet">
       <h2>Режим питания</h2><button type="button" class="btn ghost" id="openEquipmentSettings" style="width:100%;margin-bottom:10px;">⚙️ Настроить оборудование</button>
       <div class="field"><label>Выбери цель</label><select id="gAutoMode" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;">
         <option value="cut" ${mode==='cut'?'selected':''}>Сушка · −2% массы в месяц</option>
-        <option value="supercut" ${mode==='supercut'?'selected':''}>Супер-сушка · −4% массы в месяц</option>
+        <option value="customcut" ${mode==='customcut'?'selected':''}>Сушка · своя цель снижения веса</option>
         <option value="maintain" ${mode==='maintain'?'selected':''}>Поддержание</option>
         <option value="bulk" ${mode==='bulk'?'selected':''}>Массонабор</option>
         <option value="recomp" ${mode==='recomp'?'selected':''}>Рекомпозиция тела</option>
       </select></div>
       <div class="field"><label>Оценка жира в организме, %</label><input id="gBodyFat" type="number" min="3" max="60" step="0.5" inputmode="decimal" value="${bodyFatPercent()}"></div>
+      <div class="field" id="monthlyLossField" style="display:${mode==='customcut'?'block':'none'};"><label>Снижение веса, кг в месяц</label><input id="gMonthlyLoss" type="number" min="0.1" max="15" step="0.1" inputmode="decimal" value="${Number(goals.monthlyLossKg)||((bodyKgNow()||77)*0.02).toFixed(1)}" placeholder="Например, 4"></div>
       <div id="autoGoalsView" class="card" style="margin-bottom:12px;padding:12px 14px;"></div>
       <div class="field"><label>Калории поддержания</label><input id="gMaint2" type="number" inputmode="decimal" value="${goals.maintenanceKcal||''}" placeholder="например, 2200"></div>
       <label style="display:flex;align-items:flex-start;gap:10px;margin:6px 0 8px;font-size:13px;line-height:1.4;">
@@ -5392,21 +5387,25 @@ function openGoalsForm(){
   var eqBtn=document.getElementById('openEquipmentSettings');if(eqBtn)eqBtn.onclick=openEquipmentSettings;
   function refresh(){
     var m=document.getElementById('gAutoMode').value, bf=Number(document.getElementById('gBodyFat').value);
+    var ml=document.getElementById('gMonthlyLoss'), mf=document.getElementById('monthlyLossField');if(mf)mf.style.display=m==='customcut'?'block':'none';if(ml&&m==='customcut')goals.monthlyLossKg=Math.max(0.1,Number(ml.value)||0.1);
     if(isFinite(bf)&&bf>=3&&bf<=60)goals.bodyFatPct=bf;
     var pl=autoGoalPlan(m), mm=macrosFromDeficitPlan(pl.kcal,m);
-    var labels={cut:'Сушка',supercut:'Супер-сушка',maintain:'Поддержание',bulk:'Массонабор',recomp:'Рекомпозиция тела'};
+    var labels={cut:'Сушка',customcut:'Сушка с заданной скоростью',maintain:'Поддержание',bulk:'Массонабор',recomp:'Рекомпозиция тела'};
     var fatText='50 г ежедневно';
     document.getElementById('autoGoalsView').innerHTML='<div style="font-size:13px;color:var(--muted);">'+labels[m]+'</div><div style="font-size:22px;font-weight:700;margin:2px 0 10px;">'+mm.kcal+' ккал</div><div style="font-size:13px;">Б '+mm.protein+' г · Ж '+mm.fat+' г · У '+mm.carbs+' г</div><div style="font-size:13px;color:var(--muted);margin-top:8px;">Поддержание: <b style="color:var(--ink);">'+Math.round(pl.maintenance)+' ккал</b></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">'+pl.rate+' · масса тела '+mm.lean.toFixed(1)+' кг · жиры '+fatText+'</div>';
   }
   document.getElementById('gAutoMode').onchange=refresh;
   document.getElementById('gBodyFat').oninput=refresh;
+  var mlInput=document.getElementById('gMonthlyLoss');if(mlInput)mlInput.oninput=refresh;
   refresh();
   document.getElementById('cancelBtn').onclick=closeModal;
   document.getElementById('ov').onclick=function(e){if(e.target.id==='ov')closeModal();};
   document.getElementById('saveBtn').onclick=function(){
     var m=document.getElementById('gAutoMode').value, bf=Number(document.getElementById('gBodyFat').value);
+    var ml=document.getElementById('gMonthlyLoss'), mf=document.getElementById('monthlyLossField');if(mf)mf.style.display=m==='customcut'?'block':'none';if(ml&&m==='customcut')goals.monthlyLossKg=Math.max(0.1,Number(ml.value)||0.1);
     if(!isFinite(bf)||bf<3||bf>60){showToast('Укажи процент жира от 3 до 60');return;}
     goals.autoFromWeight=true;goals.autoMode=m;goals.bodyFatPct=bf;goals.rule8020=false;
+    var mlValue=document.getElementById('gMonthlyLoss');if(m==='customcut'){var monthly=Number(mlValue&&mlValue.value);if(!isFinite(monthly)||monthly<=0||monthly>15){showToast('Укажи снижение от 0,1 до 15 кг в месяц');return;}goals.monthlyLossKg=monthly;}
     var mk=parseFloat(document.getElementById('gMaint2').value);if(mk>0)goals.maintenanceKcal=mk;
     var p=autoGoalPlan(m), x=macrosFromDeficitPlan(p.kcal,m);
     goals.maintenanceKcal=p.maintenance;goals.kcal=x.kcal;goals.protein=x.protein;goals.fat=x.fat;goals.carbs=x.carbs;

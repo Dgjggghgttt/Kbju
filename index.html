@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 1</span>
+    <span class="app-build-version">ВЕРСИЯ 2</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -766,7 +766,7 @@ function suggestNextSession(last, name){
   // общей усталости других мышечных групп и не возвращаем стартовые 3/3/3.
   if(bw && sets.length){
     if(minRirPlaceholder(last) <= 0) return {weight:last.weight,sets:sets.join('/'),text:'Был отказной подход — повтори тот же результат.'};
-    var pullNext=sets.slice().sort(function(a,b){return b-a;}), weakest=Math.min.apply(null,pullNext), pi=pullNext.lastIndexOf(weakest);
+    var pullNext=sets.slice().sort(function(a,b){return b-a;}), weakest=Math.min.apply(null,pullNext), pi=pullNext.indexOf(weakest);
     pullNext[pi]=Math.min(15,pullNext[pi]+1);
     return {weight:last.weight,sets:pullNext.join('/'),text:'Добавь один повтор в самый слабый подход: '+pullNext.join('/')+'.'};
   }
@@ -848,7 +848,7 @@ function getLastRealSession(exerciseName, beforeDate){
   var eligible = hist.filter(function(h){
     if(beforeDate && h.date >= beforeDate) return false;
     if(!h.sets || !String(h.sets).trim()) return false;
-    return h.weight != null || isBodyweightName(h.name);
+    return h.weight != null || h.bodyweight === true || isBodyweightName(h.name || exerciseName);
   });
   // Факт всегда приоритетнее старого/перенесённого плана. Иначе план среды мог
   // брать цель из старой среды, игнорируя завершённую тренировку понедельника.

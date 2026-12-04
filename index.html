@@ -837,6 +837,7 @@ function exerciseMatchKey(name){
   if(/жим/.test(n) && /(стоя|вверх|плеч)/.test(n)) return 'overheadpress';
   if(/сгиб|подъем|подьем/.test(n) && /штанг/.test(n)) return 'barbellcurl';
   if(/молот/.test(n)) return 'hammercurl';
+  if(/развед/.test(n) && /(леж|пол)/.test(n)) return 'dumbbellfly';
   if(/сторон/.test(n) && /(гантел|развед|подъем|подьем)/.test(n)) return 'lateralraise';
   if(/сгиб|подъем|подьем/.test(n) && /гантел/.test(n)) return 'dumbbellcurl';
   return n;
@@ -2574,7 +2575,20 @@ function bodyMeasurementTrendHtml(){
   }).join('');
 }
 
-function workoutPlanEstimate(rows){var sets=0,transition=0;(rows||[]).forEach(function(w){var a=parseSetArray(w.targetSets||w.sets||'3x10');sets+=a.length||3;});transition=Math.max(0,(rows||[]).length-1)*60;var total=Math.round((sets*240+transition+300)/60);var recent=trainingJournalList().filter(function(x){return x.status==='finished'&&(x.sets||[]).length>0;}).slice(-5);if(recent.length){var avg=recent.reduce(function(a,x){return a+Math.max(0,((x.ended||x.started)-x.started)/60000);},0)/recent.length;var avgSets=recent.reduce(function(a,x){return a+(x.plannedSets||x.sets.length||0);},0)/recent.length;if(avgSets>0)total=Math.round((avg/avgSets)*sets+transition/60+5);}return {minutes:Math.max(5,total),sets:sets};}
+function workoutPlanEstimate(rows){
+  // Оценка: подход ≈ 45 с работы + отдых; между упражнениями ≈ 1 мин; разминка ≈ 5 мин.
+  // Если есть нормальные завершённые тренировки, берём медиану их времени на подход (2–4,5 мин).
+  var list=rows||[],sets=0;
+  list.forEach(function(w){var a=parseSetArray(w.targetSets||w.sets||'3x10');sets+=a.length||3;});
+  var perSet=(45+workoutRestSeconds())/60,fromHistory=false;
+  var hist=(trainingJournalList()||[]).filter(function(x){return x&&x.status==='finished'&&x.started&&x.ended;}).map(function(x){
+    var cnt=+x.plannedSets||(x.sets||[]).length||0,dur=(x.ended-x.started)/60000;
+    return cnt>=6&&dur>=10&&dur<=150?dur/cnt:null;
+  }).filter(function(v){return v!=null;}).slice(-5).sort(function(p,q){return p-q;});
+  if(hist.length){perSet=Math.min(4.5,Math.max(2,hist[Math.floor(hist.length/2)]));fromHistory=true;}
+  var total=Math.round(sets*perSet+(fromHistory?0:Math.max(0,list.length-1)+5));
+  return {minutes:Math.max(10,total),sets:sets};
+}
 var _workoutFlowInterval=null, _workoutWakeLock=null;
 function workoutFlowKey(date){return 'workoutFlow:'+date;}
 function workoutFlowState(){return sGet(workoutFlowKey(currentDate),null);}

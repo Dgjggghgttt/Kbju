@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 8</span>
+    <span class="app-build-version">ВЕРСИЯ 9</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -1827,6 +1827,18 @@ function openMacroBreakdown(macro){
 }
 
 var MUSCLE_WEEK_TARGETS={'Бицепс':[8,12],'Трицепс':[6,10],'Средняя дельта':[6,10]};
+/* Правило добора белка: недобор >=20 г, цена белка <=6 ккал/г, перебор <=200 ккал, не чаще 2–3 раз в неделю */
+function proteinTopUpLine(date){
+  var t=computeTotals(getDiary(date)),g=baseGoals(date),def=Math.round(g.protein-t.protein),st='font-size:12px;margin-top:6px;';
+  if(def<=0)return '';
+  if(def<20)return '<div style="'+st+'">🥛 Белка не хватает '+def+' г — меньше 20 г, <b>не добирай</b>, закроешь завтра.</div>';
+  var over=0;for(var i=1;i<=7;i++){var d=shiftDate(date,-i),tt=computeTotals(getDiary(d));if(tt.kcal>0&&tt.kcal>baseGoals(d).kcal+100)over++;}
+  if(over>=3)return '<div style="'+st+'">🥛 Белка не хватает '+def+' г, но перебор калорий уже '+over+' раза за неделю — <b>не добирай</b>, сдвинь белок на завтрак и обед.</div>';
+  var c=(products||[]).filter(function(p){return p&&!p.excludeFromPlan&&p.protein>=8&&p.kcal>0&&p.kcal/p.protein<=6;}).sort(function(a,b){return a.kcal/a.protein-b.kcal/b.protein;}).slice(0,2);
+  if(!c.length)return '<div style="'+st+'">🥛 Белка не хватает '+def+' г. В базе нет продуктов с ценой белка ≤ 6 ккал/г — добавь творог 0–2%, грудку или протеин.</div>';
+  var left=g.kcal-t.kcal,out=c.map(function(p){var gr=Math.min(def/p.protein*100,200/p.kcal*100),kc=gr*p.kcal/100,ov=Math.max(0,kc-left);return '• '+p.name+': '+(Math.round(gr/5)*5)+' г → +'+Math.round(gr*p.protein/100)+' г белка, +'+Math.round(kc)+' ккал'+(ov>0?' (перебор ~'+Math.round(ov)+')':'');});
+  return '<div style="'+st+'">🥛 Белка не хватает '+def+' г — <b>добирай</b> (перебор до 200 ккал допустим):<br>'+out.join('<br>')+'</div>';
+}
 function progressV2Card(date){
   var g=baseGoals(date),w=weeklyMacroAverages(date,7),a7=avgWeightDays(date,7),p7=avgWeightDays(shiftDate(date,-7),7),h=[];
   h.push('<b style="font-size:13px;">Этап и прогресс</b>');
@@ -1834,7 +1846,9 @@ function progressV2Card(date){
   if(a7){var d=p7?a7-p7:null,pct=d!=null?d/p7*100:null;h.push('<div style="font-size:12px;margin-top:4px;">Средний вес 7 дней: <b>'+a7.toFixed(1)+' кг</b>'+(d!=null?' ('+(d>0?'+':'')+d.toFixed(2)+' кг/нед, '+pct.toFixed(2)+'%)':'')+(d!=null&&stageKey()==='gain'?(d>0.5?' · набор слишком быстрый (больше жира): снизь калории':(d>=0.1?' · темп в норме (0,1–0,5 кг/нед)':' · набор медленный: добавь 100–150 ккал')):(stageKey()==='cut'&&d!=null?(d<-0.45?' · слишком быстро (норма 0,25–0,45 кг/нед): не режь калории':(d<=-0.25?' · темп в норме (0,25–0,45 кг/нед)':(d<=-0.05?' · медленнее нормы (цель 0,25–0,45 кг/нед)':' · вес стоит'))):''))+'</div>');}
   var bf=bodyFatPercent(),old=!goals.bodyFatDate||daysBetween(goals.bodyFatDate,date)>14,sk=stageKey();
   h.push('<div style="font-size:12px;margin-top:4px;">Жир ≈ <b>'+bf+'%</b> '+(sk==='cut'?'(до 10%: осталось '+Math.max(0,bf-10).toFixed(1)+' п.п.)':'(до 15%: осталось '+Math.max(0,15-bf).toFixed(1)+' п.п.)')+(old?' · <a href="#" onclick="setBodyFatPrompt();return false;" style="color:var(--green);">обнови % жира</a>':' · <a href="#" onclick="setBodyFatPrompt();return false;" style="color:var(--green);">изменить</a>')+'</div>');
-  var fin=(trainingJournalList()||[]).filter(function(x){return x&&x.status==='finished'&&x.date>shiftDate(date,-7)&&x.date<=date;}).length,tips=[];
+  var fdays={};(trainingJournalList()||[]).forEach(function(x){if(x&&x.status==='finished'&&x.date>shiftDate(date,-7)&&x.date<=date)fdays[x.date]=1;});
+  for(var q=0;q<7;q++){var dq=shiftDate(date,-q);if((getWorkouts(dq)||[]).some(function(w){return w&&w.done;}))fdays[dq]=1;}
+  var fin=Object.keys(fdays).length,tips=[];
   if(w&&w.protein<150)tips.push('белок ниже 150 г');
   if(a7&&p7&&stageKey()==='cut'&&a7-p7<-0.45)tips.push('вес падает быстро — не режь калории');if(old)tips.push('обнови % жира');
   if(fin<3)tips.push('тренировок за 7 дней: '+fin+' из 3');
@@ -1844,6 +1858,7 @@ function progressV2Card(date){
   getDiary(date).forEach(function(e){var m=e.meal||'snack';byMeal[m]=(byMeal[m]||0)+computeTotals([e]).protein;});
   var parts=Object.keys(meals).filter(function(k){return byMeal[k];}).map(function(k){var v=Math.round(byMeal[k]);return meals[k]+' '+v+' г'+(v<30&&k!=='snack'?' ↓':'');});
   if(parts.length)h.push('<div style="font-size:12px;margin-top:4px;">Белок по приёмам (цель 35–45 г): '+parts.join(' · ')+'</div>');
+  h.push(proteinTopUpLine(date));
   if((getWorkouts(date)||[]).length)h.push('<div style="font-size:12px;margin-top:4px;">🏋️ За 1–3 ч до тренировки: 25–35 г белка и 30–60 г углеводов.</div>');
   var ld=weeklyMuscleLoad(7),mt=Object.keys(MUSCLE_WEEK_TARGETS).map(function(k){var t=MUSCLE_WEEK_TARGETS[k],v=round(ld[k]||0);return k+' '+v+'/'+t[0]+'–'+t[1];});
   h.push('<div style="font-size:12px;margin-top:4px;">Подходов за 7 дн.: '+mt.join(' · ')+'</div>');

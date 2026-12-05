@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 2</span>
+    <span class="app-build-version">ВЕРСИЯ 3</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -3146,7 +3146,27 @@ function renderWorkoutsTab(content,fab){
   content.querySelectorAll('[data-copy-session]').forEach(function(b){b.onclick=function(e){e.preventDefault();e.stopPropagation();copyTrainingSessionToPlan(b.getAttribute('data-copy-session'));};});
   content.querySelectorAll('[data-training-date]').forEach(function(b){b.onclick=function(){currentDate=b.getAttribute('data-training-date');render();};});
   var measureBtn=document.getElementById('workoutAddMeasure');if(measureBtn)measureBtn.onclick=function(){openMeasureForm(null);};
-  var cancelPlanned=document.getElementById('cancelPlannedWorkout');if(cancelPlanned)cancelPlanned.onclick=function(){var reason=prompt('Почему тренировка отменена?');if(reason===null)return;reason=String(reason).trim();if(!reason){showToast('Укажи причину отмены');return;}var all=trainingJournalList();all.push({id:uid(),date:currentDate,started:Date.now(),ended:Date.now(),sets:[],plannedSets:0,completedSets:0,status:'cancelled',cancelReason:reason});sSet('trainingSessions',all.slice(-300));showToast('Отмена сохранена в истории');render();};
+  var cancelPlanned=document.getElementById('cancelPlannedWorkout');
+  if(cancelPlanned)cancelPlanned.onclick=function(){
+    var date=currentDate,tomorrow=shiftDate(date,1),root=document.getElementById('modalRoot');
+    root.innerHTML='<div class="overlay" id="cancelWoOverlay"><div class="sheet"><h2>Отменить тренировку?</h2><div style="font-size:12px;color:var(--muted);margin-bottom:10px;">План можно одним нажатием перенести на завтра ('+escapeHTML(fmtDateHuman(tomorrow))+').</div><div class="sheet-actions" style="flex-direction:column;gap:8px;"><button class="btn primary" id="cwMove" style="width:100%;">Перенести на завтра</button><button class="btn ghost" id="cwCancel" style="width:100%;">Отменить с причиной</button><button class="btn ghost" id="cwBack" style="width:100%;">Назад</button></div></div></div>';
+    var close=function(){root.innerHTML='';};
+    document.getElementById('cwBack').onclick=close;
+    document.getElementById('cwMove').onclick=function(){
+      var src=(getWorkouts(date)||[]).slice(),dest=(getWorkouts(tomorrow)||[]).slice();
+      var names={};dest.forEach(function(w){names[String(w.name||'').toLowerCase()]=1;});
+      var moved=0;
+      src.forEach(function(w){if(names[String(w.name||'').toLowerCase()])return;dest.push(Object.assign({},w,{id:uid(),done:false,planned:true,auto:false,manual:true,movedFrom:date}));moved++;});
+      markPlanCustom(tomorrow);saveWorkouts(tomorrow,dest);
+      markPlanCustom(date);saveWorkouts(date,[]);
+      var all=trainingJournalList();all.push({id:uid(),date:date,started:Date.now(),ended:Date.now(),sets:[],plannedSets:0,completedSets:0,status:'cancelled',cancelReason:'Перенесена на '+tomorrow});sSet('trainingSessions',all.slice(-300));
+      close();showToast('Тренировка перенесена на завтра ('+moved+' упр.)');render();
+    };
+    document.getElementById('cwCancel').onclick=function(){
+      close();var reason=prompt('Почему тренировка отменена?');if(reason===null)return;reason=String(reason).trim();if(!reason){showToast('Укажи причину отмены');return;}
+      var all=trainingJournalList();all.push({id:uid(),date:date,started:Date.now(),ended:Date.now(),sets:[],plannedSets:0,completedSets:0,status:'cancelled',cancelReason:reason});sSet('trainingSessions',all.slice(-300));showToast('Отмена сохранена в истории');render();
+    };
+  };
   var prevDay=document.getElementById('workoutPrevDay');if(prevDay)prevDay.onclick=function(){currentDate=shiftDate(currentDate,-1);render();};
   content.ontouchstart=null;content.ontouchend=null;
   var nextDay=document.getElementById('workoutNextDay');if(nextDay)nextDay.onclick=function(){currentDate=shiftDate(currentDate,1);render();};

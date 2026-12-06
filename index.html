@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 16</span>
+    <span class="app-build-version">ВЕРСИЯ 17</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -703,7 +703,7 @@ var WORKOUT_TEMPLATES = {
 };
 var WORKOUT_DAY_TITLES = {A:'Бицепс + грудь + спина', B:'Бицепс + трицепс + спина', C:'Бицепс + грудь + спина'};
 
-function isBodyweightName(n){ return /подтяг|негатив|отжим/i.test(n||''); }
+function isBodyweightName(n){ return /подтяг|негатив|отжим|скручив|планк|подъ[её]м.*(ног|колен)|пресс|велосипед/i.test(n||''); }
 function bodyKgAtDate(date){
   var best=null;(weightLog||[]).forEach(function(w){if(w&&w.kg>0&&(!date||w.date<=date)&&(!best||w.date>best.date))best=w;});
   return best?Math.round(Number(best.kg)*10)/10:null;
@@ -954,7 +954,7 @@ function planForExercise(item, date){
     fromDate = last ? last.date : null;
   }
   if(item.bw || isBodyweightName(item.name)){next.weight=bodyKgAtDate(date)||bodyKgNow()||next.weight;}
-  if(next.weight!=null&&!isBodyweightName(item.name))next.weight=equipmentSnapWeight(item.name,+next.weight);
+  if(next.weight!=null&&!item.bw&&!isBodyweightName(item.name))next.weight=equipmentSnapWeight(item.name,+next.weight);
   var fitted = fitSets(next.sets, item.n);
   var recentLoad=weeklyMuscleLoadBefore(date,7), prof=exerciseMuscleProfile(item.name);
   var overloaded=prof.primary.some(function(m){return (recentLoad[m]||0)>=16;});
@@ -2572,9 +2572,16 @@ var WEEK_CORE=['Бицепс','Брахиалис','Трицепс','Предп�
 function weekDates(date){var dow=new Date(date+'T00:00:00').getDay(),mon=shiftDate(date,-((dow+6)%7)),a=[];for(var i=0;i<7;i++)a.push(shiftDate(mon,i));return a;}
 function rowPlanSets(w){return (parseSetArray(w.done?w.sets:(w.targetSets||w.sets))||[]).length;}
 function rowMuscles(w){var p=exerciseMuscleProfile(w.name),n=rowPlanSets(w),o={};(p.primary||[]).forEach(function(m){o[m]=(o[m]||0)+n;});(p.secondary||[]).forEach(function(x){o[x[0]]=(o[x[0]]||0)+n*x[1];});delete o['Плечевая'];delete o['Не распределено'];return o;}
+function repairPlanRow(w,day){
+  if(!w||w.done||!(w.planned))return false;
+  var ch=false;
+  if(isBodyweightName(w.name)){var bk=bodyKgAtDate(day)||bodyKgNow();if(bk&&w.weight!=bk){w.weight=bk;w.targetWeight=bk;ch=true;}}
+  else if(/гантел|молот/i.test(w.name)&&w.weight>0&&w.weight<=(+equipmentConfig.dumbbell.handle||0.5)+0.001){var sn=equipmentSnapWeight(w.name,2);if(sn>w.weight){w.weight=sn;w.targetWeight=sn;ch=true;}}
+  return ch;
+}
 function weekPlanData(date){
   var days=weekDates(date),today=todayStr(),by={},total=0,sets={};
-  days.forEach(function(d){if(d>=today){try{prepareWorkoutsForDate(d);}catch(e){}}var rows=(getWorkouts(d)||[]).filter(function(w){return w&&w.name;});by[d]=rows;
+  days.forEach(function(d){if(d>=today){try{prepareWorkoutsForDate(d);}catch(e){}}var all=getWorkouts(d)||[],fx=false;all.forEach(function(w){if(repairPlanRow(w,d))fx=true;});if(fx)saveWorkouts(d,all);var rows=all.filter(function(w){return w&&w.name;});by[d]=rows;
     rows.forEach(function(w){total+=rowPlanSets(w);var m=rowMuscles(w);Object.keys(m).forEach(function(k){sets[k]=(sets[k]||0)+m[k];});});});
   return {days:days,rows:by,total:total,sets:sets};
 }
@@ -2590,7 +2597,7 @@ function weekPlanBlock(){
 }
 /* ===== Автоплан: добирает мышцы до минимума недели, ничего не удаляет ===== */
 var AUTO_MIN={'Бицепс':8,'Трицепс':6,'Грудь':8,'Широчайшие':8,'Верх спины':8,'Средняя дельта':6,'Задняя дельта':6,'Пресс':6};
-var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:4,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
+var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:5.5,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
 window.autoPlanWeek=function(){
   var d=weekPlanData(currentDate),today=todayStr(),cur=Object.assign({},d.sets),acts=[],pend=[];
   var days=d.days.filter(function(x){return x>=today&&WORKOUT_SCHEDULE[new Date(x+'T00:00:00').getDay()]&&!(d.rows[x]||[]).some(function(w){return w.done;});});
@@ -5613,6 +5620,8 @@ function equipmentSnapWeight(name,target){
   var totalTarget=+target,perSideTarget=isDb?(totalTarget-base)/2:(totalTarget-base)/2;
   if(perSideTarget<0)return base;
   var candidates=sums.map(function(v){return base+2*v;}).filter(function(v){return v<=totalTarget+0.001;});
+  var loaded=sums.filter(function(v){return v>0;}).map(function(v){return base+2*v;});
+  if(loaded.length&&totalTarget<Math.min.apply(null,loaded)-0.001)return Math.min.apply(null,loaded); // цель легче самого лёгкого снаряда с блинами
   if(!candidates.length)return base;
   return Math.max.apply(null,candidates);
 }

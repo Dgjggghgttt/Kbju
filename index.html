@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 14</span>
+    <span class="app-build-version">ВЕРСИЯ 15</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -2578,13 +2578,15 @@ function weekPlanData(date){
     rows.forEach(function(w){total+=rowPlanSets(w);var m=rowMuscles(w);Object.keys(m).forEach(function(k){sets[k]=(sets[k]||0)+m[k];});});});
   return {days:days,rows:by,total:total,sets:sets};
 }
+var WEEK_BIG=['Грудь','Широчайшие','Верх спины','Квадрицепс','Ягодицы','Задняя поверхность бедра'];
 function weekPlanBlock(){
   var d=weekPlanData(currentDate),a=d.days[0],b=d.days[6],ma=+a.slice(5,7)-1,mb=+b.slice(5,7)-1;
   var title='План тренировок с '+(+a.slice(8))+(ma!==mb?' '+WEEK_MONTHS[ma]:'')+' по '+(+b.slice(8))+' '+WEEK_MONTHS[mb];
   var names=WEEK_CORE.concat(Object.keys(d.sets).filter(function(k){return WEEK_CORE.indexOf(k)<0&&d.sets[k]>0;}));
   var rows=names.map(function(m){var v=d.sets[m]||0,mx=MUSCLE_WEEK_TARGETS[m]?MUSCLE_WEEK_TARGETS[m][1]:12,pct=Math.round(v/mx*100),vs=(Math.round(v*10)/10).toString().replace('.',',');
-    return '<div style="margin:7px 0;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;"><span><b>'+m+'</b>: '+vs+' подх. ('+pct+'% загрузки)</span><button class="btn ghost" style="padding:4px 12px;font-size:12px;" onclick="openWeekAdd(\''+m+'\')">Добавить</button></div><div style="height:6px;background:var(--line,#ddd);border-radius:4px;margin-top:4px;"><div style="height:6px;width:'+Math.min(100,pct)+'%;background:'+(pct>100?'#b7791f':'var(--green,#2f6b4f)')+';border-radius:4px;"></div></div></div>';}).join('');
-  return '<div class="section-title">'+title+'</div><div class="card"><div style="font-size:13px;margin-bottom:6px;">Количество планируемых подходов: <b>'+d.total+'</b></div>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Загрузка — доля от недельного максимума по мышце (бицепс 12, трицепс 10, средняя дельта 10, остальные 12). Вспомогательные мышцы учитываются с коэффициентом.</div></div>';
+    var big=WEEK_BIG.indexOf(m)>=0;
+    return '<div style="margin:7px 0;'+(big?'padding:7px 9px;border-radius:10px;background:rgba(47,107,79,.12);border-left:4px solid var(--green,#2f6b4f);':'')+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;"><span><b>'+(big?'◆ ':'')+m+'</b>: '+vs+' подх. ('+pct+'% загрузки)</span><button class="btn ghost" style="padding:4px 12px;font-size:12px;" onclick="openWeekAdd(\''+m+'\')">Добавить</button></div><div style="height:6px;background:var(--line,#ddd);border-radius:4px;margin-top:4px;"><div style="height:6px;width:'+Math.min(100,pct)+'%;background:'+(pct>100?'#b7791f':'var(--green,#2f6b4f)')+';border-radius:4px;"></div></div></div>';}).join('');
+  return '<div class="section-title">'+title+'</div><div class="card"><div style="font-size:13px;margin-bottom:6px;">Количество планируемых подходов: <b>'+d.total+'</b></div>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Загрузка — доля от недельного максимума по мышце (бицепс 12, трицепс 10, средняя дельта 10, остальные 12). Вспомогательные мышцы учитываются с коэффициентом. ◆ — крупные мышцы (грудь, спина, ноги).</div></div>';
 }
 window.openWeekAdd=function(muscle){
   var root=document.getElementById('modalRoot'),d=weekPlanData(currentDate),today=todayStr();

@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 17</span>
+    <span class="app-build-version">ВЕРСИЯ 19</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -320,7 +320,7 @@ var dayTemplate = null; // {entries: simplified[]}
 var mealTemplates = []; // legacy storage; UI удалён
 var weightLog = [];
 var waterLog = {}; // date -> ml
-var equipmentConfig = {barbell:{bar:3,plates:[{weight:5,pairs:1},{weight:2.5,pairs:2},{weight:1.25,pairs:1},{weight:0.5,pairs:1}]},dumbbell:{handle:1.5,plates:[]}};
+var equipmentConfig = {v:2,barbell:{bar:3,plates:[{weight:5,count:2},{weight:2.5,count:4},{weight:1.25,count:2},{weight:0.5,count:2}]},dumbbell:{handle:1.5,plates:[]}};
 var measureLog = []; // {id, date, neck, waist, chest, bicepL, bicepR}
 var creatineLog = {}; // date -> true
 var workoutCache = {}; // date -> [{id, name, weight, sets}]
@@ -740,10 +740,10 @@ function recentTrainingFatigue(){
 }
 
 /** Минимальный шаг веса по инвентарю: блины 1,25 / 2,5 / 3 кг. Гантели: 1 блин 1,25 на гантель; штанга: 1,25 на сторону = 2,5 кг */
+function isSingleDumbbell(name){return /одной рук|одноруч|одной гантел|концентр/i.test(String(name||''));}
 function weightStepFor(name){
-  var isDb=/гантел|молот/i.test(String(name||'')),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell;
-  var plates=(cfg&&cfg.plates||[]).filter(function(x){return +x.weight>0&&+x.pairs>0;});
-  return plates.length?Math.min.apply(null,plates.map(function(x){return +x.weight;}))*2:(isDb?1.25:2.5);
+  var isDb=/гантел|молот/i.test(String(name||'')),pool=equipmentPlatePool(isDb,isSingleDumbbell(name));
+  return pool.length?Math.min.apply(null,pool.map(function(x){return +x.weight;})):(isDb?1.25:2.5);
 }
 function adaptiveLoadWeight(name,currentW,avgReps,targetReps){
   // Оцениваем относительную силу по формуле Эпли и подбираем вес
@@ -1518,9 +1518,7 @@ function init(){
     var g = sGet('goals', null);
     var w = sGet('weightLog', []);
     waterLog = sGet('waterLog', {}) || {};
-    equipmentConfig = Object.assign({barbell:{bar:3,plates:[{weight:5,pairs:1},{weight:2.5,pairs:2},{weight:1.25,pairs:1},{weight:0.5,pairs:1}]},dumbbell:{handle:1.5,plates:[]}}, sGet('equipmentConfig', {})||{});
-    equipmentConfig.barbell = Object.assign({bar:3,plates:[{weight:5,pairs:1},{weight:2.5,pairs:2},{weight:1.25,pairs:1},{weight:0.5,pairs:1}]},equipmentConfig.barbell||{});
-    equipmentConfig.dumbbell = Object.assign({handle:1.5,plates:[]},equipmentConfig.dumbbell||{});
+    equipmentConfig = normalizeEquipment(sGet('equipmentConfig', {})||{});
     var fav = sGet('favorites', []);
     var td = sGet('trainingDays', {});
     var cr = sGet('creatineLog', {});
@@ -2597,7 +2595,7 @@ function weekPlanBlock(){
 }
 /* ===== Автоплан: добирает мышцы до минимума недели, ничего не удаляет ===== */
 var AUTO_MIN={'Бицепс':8,'Трицепс':6,'Грудь':8,'Широчайшие':8,'Верх спины':8,'Средняя дельта':6,'Задняя дельта':6,'Пресс':6};
-var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:5.5,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
+var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:3,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
 window.autoPlanWeek=function(){
   var d=weekPlanData(currentDate),today=todayStr(),cur=Object.assign({},d.sets),acts=[],pend=[];
   var days=d.days.filter(function(x){return x>=today&&WORKOUT_SCHEDULE[new Date(x+'T00:00:00').getDay()]&&!(d.rows[x]||[]).some(function(w){return w.done;});});
@@ -4851,7 +4849,7 @@ function importData(ev){
         diaryCache={};workoutCache={};bikeCache={};
         if(data.products) products=data.products;
         if(data.goals) goals=data.goals;
-        if(data.weightLog) weightLog=data.weightLog;if(data.waterLog){waterLog=data.waterLog;sSet('waterLog',waterLog);}if(data.equipmentConfig){equipmentConfig=data.equipmentConfig;sSet('equipmentConfig',equipmentConfig);}
+        if(data.weightLog) weightLog=data.weightLog;if(data.waterLog){waterLog=data.waterLog;sSet('waterLog',waterLog);}if(data.equipmentConfig){equipmentConfig=normalizeEquipment(data.equipmentConfig);sSet('equipmentConfig',equipmentConfig);}
         if(data.measureLog) measureLog=data.measureLog;
         if(data.creatineLog) creatineLog=data.creatineLog;
         if(data.favorites) favorites=data.favorites;
@@ -5610,26 +5608,49 @@ function openMeasureForm(existing){
   };
 }
 
-function parsePlateInventory(text){return String(text||'').split(/[;\n]+/).map(function(x){var m=x.trim().match(/^(\d+(?:[.,]\d+)?)\s*[:xх]\s*(\d+)$/i);return m?{weight:numInput(m[1]),pairs:Math.max(0,Math.floor(+m[2]))}:null;}).filter(function(x){return x&&x.weight>0&&x.pairs>0;});}
-function formatPlateInventory(arr){return (arr||[]).map(function(x){return String(x.weight)+':'+x.pairs;}).join('; ');}
+/* Блины хранятся в штуках: {weight,count}. Старый формат (пары) переводится один раз. */
+var EQ_DEFAULT=JSON.parse(JSON.stringify({v:2,barbell:{bar:3,plates:[{weight:5,count:2},{weight:2.5,count:4},{weight:1.25,count:2},{weight:0.5,count:2}]},dumbbell:{handle:1.5,plates:[]}}));
+function normalizeEquipment(cfg){
+  cfg=cfg||{};var out={v:2,barbell:{bar:3,plates:[]},dumbbell:{handle:1.5,plates:[]}};
+  var bb=cfg.barbell||EQ_DEFAULT.barbell,dd=cfg.dumbbell||EQ_DEFAULT.dumbbell;
+  out.barbell.bar=bb.bar!=null?+bb.bar:3;out.dumbbell.handle=dd.handle!=null?+dd.handle:1.5;
+  var conv=function(list,old){return (list||[]).map(function(x){var c=x.count!=null?+x.count:(+x.pairs||0)*(old?2:1);return {weight:+x.weight,count:Math.max(0,Math.floor(c))};}).filter(function(x){return x.weight>0&&x.count>0;});};
+  var old=cfg.v!==2;
+  out.barbell.plates=conv(bb.plates,old);
+  var bw={};out.barbell.plates.forEach(function(x){bw[x.weight]=1;});
+  out.dumbbell.plates=conv(dd.plates,old).filter(function(x){return !(old&&bw[x.weight]);});
+  if(old&&!cfg.barbell)out.barbell.plates=conv(EQ_DEFAULT.barbell.plates,false);
+  if(old&&typeof sSet==='function')setTimeout(function(){try{sSet('equipmentConfig',equipmentConfig);}catch(e){}},0);
+  return out;
+}
+/** Блины, доступные снаряду: гантели используют и свои, и блины штанги; штанга — только свои.
+    Две гантели одновременно делят набор пополам; упражнение одной рукой использует весь набор. Стороны могут весить по-разному. */
+function equipmentPlatePool(isDb,single){
+  var m={};
+  (equipmentConfig.barbell.plates||[]).forEach(function(x){m[x.weight]=(m[x.weight]||0)+(+x.count||0);});
+  if(isDb)(equipmentConfig.dumbbell.plates||[]).forEach(function(x){m[x.weight]=(m[x.weight]||0)+(+x.count||0);});
+  var half=isDb&&!single;
+  return Object.keys(m).map(function(k){return {weight:+k,count:half?Math.floor(m[k]/2):m[k]};}).filter(function(x){return x.weight>0&&x.count>0;});
+}
+function parsePlateInventory(text){return String(text||'').split(/[;\n]+/).map(function(x){var m=x.trim().match(/^(\d+(?:[.,]\d+)?)\s*[:xх]\s*(\d+)$/i);return m?{weight:numInput(m[1]),count:Math.max(0,Math.floor(+m[2]))}:null;}).filter(function(x){return x&&x.weight>0&&x.count>0;});}
+function formatPlateInventory(arr){return (arr||[]).map(function(x){return String(x.weight)+':'+x.count;}).join('; ');}
 function equipmentSnapWeight(name,target){
-  var isDb=/гантел|молот/i.test(String(name||'')),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell,base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=(cfg.plates||[]).filter(function(x){return +x.weight>0&&+x.pairs>0;});
+  var isDb=/гантел|молот/i.test(String(name||'')),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell,base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=equipmentPlatePool(isDb,isSingleDumbbell(name));
   if(!plates.length||!(target>0))return target;
-  // перебираем все допустимые сочетания блинов на одну сторону; количество задаётся парами.
-  var sums=[0];plates.forEach(function(pl){var before=sums.slice();for(var n=1;n<=pl.pairs;n++)before.forEach(function(v){sums.push(v+n*(+pl.weight));});sums=Array.from(new Set(sums.map(function(v){return Math.round(v*100)/100;}))).slice(0,5000);});
-  var totalTarget=+target,perSideTarget=isDb?(totalTarget-base)/2:(totalTarget-base)/2;
-  if(perSideTarget<0)return base;
-  var candidates=sums.map(function(v){return base+2*v;}).filter(function(v){return v<=totalTarget+0.001;});
-  var loaded=sums.filter(function(v){return v>0;}).map(function(v){return base+2*v;});
-  if(loaded.length&&totalTarget<Math.min.apply(null,loaded)-0.001)return Math.min.apply(null,loaded); // цель легче самого лёгкого снаряда с блинами
+  // гантель: любые блины по штукам, стороны могут быть разными; штанга: блины парами, одинаково на обе стороны
+  var sums=[0];plates.forEach(function(pl){var before=sums.slice();for(var n=1;n<=pl.count;n++)before.forEach(function(v){sums.push(v+n*(+pl.weight));});sums=Array.from(new Set(sums.map(function(v){return Math.round(v*100)/100;}))).slice(0,6000);});
+  var all=sums.map(function(v){return base+v;}),totalTarget=+target;
+  var candidates=all.filter(function(v){return v<=totalTarget+0.001;});
+  var loaded=all.filter(function(v){return v>base+0.001;});
+  if(loaded.length&&totalTarget<Math.min.apply(null,loaded)-0.001)return Math.min.apply(null,loaded);
   if(!candidates.length)return base;
   return Math.max.apply(null,candidates);
 }
 function openEquipmentSettings(){
   var root=document.getElementById('modalRoot'),b=equipmentConfig.barbell,d=equipmentConfig.dumbbell;
-  root.innerHTML='<div class="overlay" id="equipmentOverlay"><div class="sheet"><h2>Оборудование</h2><div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Количество блинов указывается парами: сколько одинаковых блинов есть на каждую сторону грифа или каждой гантели. План будет округляться до реально собираемого веса.</div><div class="section-title">Штанга</div><div class="field"><label>Вес пустого грифа, кг</label><input id="eqBar" type="number" step="0.1" inputmode="decimal" value="'+(+b.bar||0)+'"></div><div class="field"><label>Блины: вес:количество пар</label><input id="eqBarPlates" value="'+escapeHTML(formatPlateInventory(b.plates))+'" placeholder="0.5:1; 1.25:1; 2.5:2; 5:1"></div><div class="section-title">Гантели</div><div class="field"><label>Вес рукояти одной гантели, кг</label><input id="eqDb" type="number" step="0.1" inputmode="decimal" value="'+(+d.handle||0)+'"></div><div class="field"><label>Блины: вес:количество пар на одну гантель</label><input id="eqDbPlates" value="'+escapeHTML(formatPlateInventory(d.plates))+'" placeholder="0.5:2; 1.25:2; 2.5:2"></div><div class="sheet-actions"><button class="btn ghost" id="eqCancel">Отмена</button><button class="btn primary" id="eqSave">Сохранить</button></div></div></div>';
+  root.innerHTML='<div class="overlay" id="equipmentOverlay"><div class="sheet"><h2>Оборудование</h2><div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Блины указываются в штуках (всего): вес:штук. Стороны штанги и гантели могут весить по-разному. Блины штанги подходят и для гантелей, поэтому в гантелях укажи только дополнительные. Если упражнение на две гантели, блины делятся между ними пополам; в упражнениях «одной рукой» используется весь набор. План округляется до реально собираемого веса.</div><div class="section-title">Штанга</div><div class="field"><label>Вес пустого грифа, кг</label><input id="eqBar" type="number" step="0.1" inputmode="decimal" value="'+(+b.bar||0)+'"></div><div class="field"><label>Блины штанги: вес:штук (всего)</label><input id="eqBarPlates" value="'+escapeHTML(formatPlateInventory(b.plates))+'" placeholder="0.5:2; 1.25:4; 2.5:4; 5:2"></div><div class="section-title">Гантели</div><div class="field"><label>Вес рукояти одной гантели, кг</label><input id="eqDb" type="number" step="0.1" inputmode="decimal" value="'+(+d.handle||0)+'"></div><div class="field"><label>Блины только для гантелей: вес:штук</label><input id="eqDbPlates" value="'+escapeHTML(formatPlateInventory(d.plates))+'" placeholder="3:6"></div><div class="sheet-actions"><button class="btn ghost" id="eqCancel">Отмена</button><button class="btn primary" id="eqSave">Сохранить</button></div></div></div>';
   document.getElementById('eqCancel').onclick=closeModal;document.getElementById('equipmentOverlay').onclick=function(e){if(e.target.id==='equipmentOverlay')closeModal();};
-  document.getElementById('eqSave').onclick=function(){var bar=numInput(document.getElementById('eqBar').value),db=numInput(document.getElementById('eqDb').value);if(!validRange(bar,0,30)||!validRange(db,0,10)){showToast('Проверь вес грифа и рукояти');return;}equipmentConfig={barbell:{bar:bar,plates:parsePlateInventory(document.getElementById('eqBarPlates').value)},dumbbell:{handle:db,plates:parsePlateInventory(document.getElementById('eqDbPlates').value)}};sSet('equipmentConfig',equipmentConfig);closeModal();render();showToast('Оборудование сохранено');};activateModal();
+  document.getElementById('eqSave').onclick=function(){var bar=numInput(document.getElementById('eqBar').value),db=numInput(document.getElementById('eqDb').value);if(!validRange(bar,0,30)||!validRange(db,0,10)){showToast('Проверь вес грифа и рукояти');return;}equipmentConfig={v:2,barbell:{bar:bar,plates:parsePlateInventory(document.getElementById('eqBarPlates').value)},dumbbell:{handle:db,plates:parsePlateInventory(document.getElementById('eqDbPlates').value)}};sSet('equipmentConfig',equipmentConfig);closeModal();render();showToast('Оборудование сохранено');};activateModal();
 }
 
 function openGoalsForm(){

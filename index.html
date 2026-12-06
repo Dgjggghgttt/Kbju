@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 9</span>
+    <span class="app-build-version">ВЕРСИЯ 14</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -651,6 +651,7 @@ function ensureExerciseInLibrary(name){
   if(found) return found;
   var ex = {id:uid(), name:name};
   exercises.push(ex);
+  fillExerciseMuscles();
   sSet('exercises', exercises);
   return ex;
 }
@@ -1560,6 +1561,7 @@ function init(){
     measureLog = Array.isArray(ml) ? ml : [];
     creatineLog = cr && typeof cr === 'object' ? cr : {};
     exercises = Array.isArray(ex) ? ex : [];
+    fillExerciseMuscles();
     favorites = Array.isArray(fav) ? fav : [];
     trainingDays = td && typeof td === 'object' ? td : {};
     migrateDiarySnapshots();
@@ -2564,8 +2566,43 @@ function volumeAdjustmentCard(){
   return '<div class="section-title">Объём за 7 дней и корректировка</div><div class="card">'+(rows.length?rows.map(function(x){return '<div style="margin:7px 0;"><div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;"><b>'+x.m+'</b><span>'+x.v+' эфф. подходов</span></div><div style="font-size:11px;color:var(--muted);margin-top:2px;">'+x.msg+'</div></div>';}).join(''):'<div class="empty">Пока нет завершённых подходов за последние 7 дней.</div>')+'<div style="font-size:10px;color:var(--muted);margin-top:6px;">Это консервативные ориентиры, а не обязательная норма. Учитывай болезненность, сон и динамику силы.</div></div>';
 }
 
-function muscleDevelopmentMap(){
-  var load=weeklyMuscleLoad(7),names=(function(){var core=['Бицепс','Брахиалис','Трицепс','Предплечья','Грудь','Широчайшие','Верх спины','Передняя дельта','Средняя дельта','Задняя дельта','Трапеции'];return core.concat(Object.keys(load).filter(function(k){return core.indexOf(k)<0&&k!=='Не распределено'&&k!=='Плечевая'&&load[k]>0;}));})(),out='<div class="section-title">Карта мышечной нагрузки</div><div class="card" style="padding:11px 13px;">';
+/* ===== План нагрузки на неделю (Пн–Вс) ===== */
+var WEEK_MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'],WEEK_DAYS=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+var WEEK_CORE=['Бицепс','Брахиалис','Трицепс','Предплечья','Грудь','Широчайшие','Верх спины','Передняя дельта','Средняя дельта','Задняя дельта','Трапеции','Разгибатели спины','Пресс','Кор'];
+function weekDates(date){var dow=new Date(date+'T00:00:00').getDay(),mon=shiftDate(date,-((dow+6)%7)),a=[];for(var i=0;i<7;i++)a.push(shiftDate(mon,i));return a;}
+function rowPlanSets(w){return (parseSetArray(w.done?w.sets:(w.targetSets||w.sets))||[]).length;}
+function rowMuscles(w){var p=exerciseMuscleProfile(w.name),n=rowPlanSets(w),o={};(p.primary||[]).forEach(function(m){o[m]=(o[m]||0)+n;});(p.secondary||[]).forEach(function(x){o[x[0]]=(o[x[0]]||0)+n*x[1];});delete o['Плечевая'];delete o['Не распределено'];return o;}
+function weekPlanData(date){
+  var days=weekDates(date),today=todayStr(),by={},total=0,sets={};
+  days.forEach(function(d){if(d>=today){try{prepareWorkoutsForDate(d);}catch(e){}}var rows=(getWorkouts(d)||[]).filter(function(w){return w&&w.name;});by[d]=rows;
+    rows.forEach(function(w){total+=rowPlanSets(w);var m=rowMuscles(w);Object.keys(m).forEach(function(k){sets[k]=(sets[k]||0)+m[k];});});});
+  return {days:days,rows:by,total:total,sets:sets};
+}
+function weekPlanBlock(){
+  var d=weekPlanData(currentDate),a=d.days[0],b=d.days[6],ma=+a.slice(5,7)-1,mb=+b.slice(5,7)-1;
+  var title='План тренировок с '+(+a.slice(8))+(ma!==mb?' '+WEEK_MONTHS[ma]:'')+' по '+(+b.slice(8))+' '+WEEK_MONTHS[mb];
+  var names=WEEK_CORE.concat(Object.keys(d.sets).filter(function(k){return WEEK_CORE.indexOf(k)<0&&d.sets[k]>0;}));
+  var rows=names.map(function(m){var v=d.sets[m]||0,mx=MUSCLE_WEEK_TARGETS[m]?MUSCLE_WEEK_TARGETS[m][1]:12,pct=Math.round(v/mx*100),vs=(Math.round(v*10)/10).toString().replace('.',',');
+    return '<div style="margin:7px 0;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;"><span><b>'+m+'</b>: '+vs+' подх. ('+pct+'% загрузки)</span><button class="btn ghost" style="padding:4px 12px;font-size:12px;" onclick="openWeekAdd(\''+m+'\')">Добавить</button></div><div style="height:6px;background:var(--line,#ddd);border-radius:4px;margin-top:4px;"><div style="height:6px;width:'+Math.min(100,pct)+'%;background:'+(pct>100?'#b7791f':'var(--green,#2f6b4f)')+';border-radius:4px;"></div></div></div>';}).join('');
+  return '<div class="section-title">'+title+'</div><div class="card"><div style="font-size:13px;margin-bottom:6px;">Количество планируемых подходов: <b>'+d.total+'</b></div>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Загрузка — доля от недельного максимума по мышце (бицепс 12, трицепс 10, средняя дельта 10, остальные 12). Вспомогательные мышцы учитываются с коэффициентом.</div></div>';
+}
+window.openWeekAdd=function(muscle){
+  var root=document.getElementById('modalRoot'),d=weekPlanData(currentDate),today=todayStr();
+  var html=d.days.map(function(day,i){var rows=d.rows[day]||[];
+    var items=rows.map(function(w,idx){var hit=(rowMuscles(w)[muscle]||0)>0,n=rowPlanSets(w),canAdd=hit&&!w.done;
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;margin:4px 0;border-radius:8px;'+(hit?'background:rgba(47,107,79,.15);border:1px solid var(--green,#2f6b4f);':'opacity:.6;')+'"><span style="font-size:12px;">'+escapeHTML(w.name)+' · '+n+' подх.'+(w.done?' ✓':'')+'</span>'+(canAdd?'<button class="btn ghost" style="padding:3px 10px;font-size:12px;" data-wk-add="'+day+'|'+idx+'">+1 подход</button>':'')+'</div>';}).join('');
+    return '<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:13px;">'+WEEK_DAYS[i]+', '+(+day.slice(8))+' '+WEEK_MONTHS[+day.slice(5,7)-1]+(day===today?' · сегодня':'')+'</b>'+(day>=today?'<button class="btn ghost" style="padding:3px 10px;font-size:12px;" data-wk-new="'+day+'">＋ упражнение</button>':'')+'</div>'+(items||'<div style="font-size:12px;color:var(--muted);">Нет упражнений</div>')+'</div>';}).join('');
+  root.innerHTML='<div class="overlay" id="wkOverlay"><div class="sheet" style="max-height:85vh;overflow:auto;"><h2>'+escapeHTML(muscle)+': добавить нагрузку</h2><div style="font-size:12px;color:var(--muted);">Подсвечены упражнения на эту мышцу.</div>'+html+'<button class="btn ghost" id="wkClose" style="width:100%;margin-top:12px;">Закрыть</button></div></div>';
+  document.getElementById('wkClose').onclick=closeModal;
+  var ov=document.getElementById('wkOverlay');ov.onclick=function(e){if(e.target===ov)closeModal();};
+  root.querySelectorAll('[data-wk-add]').forEach(function(b){b.onclick=function(){var p=b.getAttribute('data-wk-add').split('|'),day=p[0],rows=getWorkouts(day)||[],list=rows.filter(function(w){return w&&w.name;}),w=list[+p[1]];if(!w)return;
+    var key=w.targetSets?'targetSets':'sets',arr=parseSetArray(w[key]||'');if(!arr.length)arr=[10];arr.push(arr[arr.length-1]);w[key]=arr.join('/');w.manual=true;w.auto=false;markPlanCustom(day);saveWorkouts(day,rows);render();window.openWeekAdd(muscle);};});
+  root.querySelectorAll('[data-wk-new]').forEach(function(b){b.onclick=function(){currentDate=b.getAttribute('data-wk-new');closeModal();render();openWorkoutForm();};});
+  activateModal();
+};
+function muscleDevelopmentMap(){return weekPlanBlock()+muscleDevelopmentMap0();}
+function muscleDevelopmentMap0(){
+  var load=weeklyMuscleLoad(7),names=(function(){var core=['Бицепс','Брахиалис','Трицепс','Предплечья','Грудь','Широчайшие','Верх спины','Передняя дельта','Средняя дельта','Задняя дельта','Трапеции','Разгибатели спины','Пресс','Кор'];return core.concat(Object.keys(load).filter(function(k){return core.indexOf(k)<0&&k!=='Не распределено'&&k!=='Плечевая'&&load[k]>0;}));})(),out='<div class="section-title">Карта мышечной нагрузки</div><div class="card" style="padding:11px 13px;">';
   names.forEach(function(n){var v=round(load[n]||0),pct=Math.min(100,v/8*100),status=v<4?'Мало':(v<8?'Ниже ориентира':(v<=16?'Достаточно':'Высокий объём'));out+='<div data-load-detail="muscle|'+n+'" style="margin:7px 0;cursor:pointer;"><div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;"><b>'+n+' ↗</b><span>'+v+' эфф. подходов · '+status+'</span></div><div class="bar" style="height:6px;margin-top:4px;"><i style="width:'+pct+'%;background:'+(v<4?'var(--amber)':(v>16?'var(--red)':'var(--green)'))+'"></i></div></div>';});
   return out+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Последние 7 дней, включая сегодня и уже выполненные подходы · ориентир 8 эффективных подходов. Это оценка нагрузки, не измерение роста мышц.</div></div>';
 }
@@ -4194,18 +4231,39 @@ function planMevSummary(){
 function exerciseMuscleProfile(name){
   var lib=(exercises||[]).find(function(e){return (e.name||'').toLowerCase()===(name||'').toLowerCase();});
   if(lib && Array.isArray(lib.primaryMuscles) && lib.primaryMuscles.length){return {primary:lib.primaryMuscles.slice(),secondary:Array.isArray(lib.secondaryMuscles)?lib.secondaryMuscles.map(function(x){return [x.name,+x.factor||0.5];}):[]};}
+  return exerciseMuscleRules(name);
+}
+/** Заполняет основные/вспомогательные мышцы у упражнений библиотеки, где они не заданы (по правилам названия) */
+function fillExerciseMuscles(){
+  var changed=false;
+  (exercises||[]).forEach(function(e){
+    if(!e||!e.name||(Array.isArray(e.primaryMuscles)&&e.primaryMuscles.length))return;
+    var p=exerciseMuscleRules(e.name);
+    if(!p.primary.length||p.primary[0]==='Не распределено')return;
+    e.primaryMuscles=p.primary.slice();
+    e.secondaryMuscles=p.secondary.map(function(x){return {name:x[0],factor:x[1]};});
+    changed=true;
+  });
+  if(changed)sSet('exercises',exercises);
+}
+function exerciseMuscleRules(name){
   var n=(name||'').toLowerCase();
+  if(/планк|подъ[её]м.*ног|подъ[её]м.*колен|скручив|пресс|велосипед|твист|ролик|вакуум|складк/.test(n)) return /планк|вакуум/.test(n)?{primary:['Кор'],secondary:[['Пресс',0.5]]}:{primary:['Пресс'],secondary:[['Кор',0.5]]};
+  if(/разгиб|француз/.test(n) && !/спин|ног/.test(n)) return {primary:['Трицепс'],secondary:[]};
+  if(/развед|разводк|задн.*дельт/.test(n) && /наклон|задн/.test(n)) return {primary:['Задняя дельта'],secondary:[['Верх спины',0.5],['Трапеции',0.25]]};
+  if(/развед|разводк/.test(n) && /(леж|пол|грудь|скамь)/.test(n)) return {primary:['Грудь'],secondary:[['Передняя дельта',0.25]]};
+  if(/отжим/.test(n)) return {primary:['Грудь'],secondary:[['Трицепс',0.5],['Передняя дельта',0.5],['Кор',0.25]]};
   if(/жим/.test(n) && /(узк|трицепс)/.test(n)) return {primary:['Трицепс'],secondary:[['Грудь',0.5],['Передняя дельта',0.25]]};
-  if(/молот/.test(n)) return {primary:['Плечевая','Брахиалис'],secondary:[['Бицепс',0.5],['Предплечья',0.5]]};
+  if(/молот/.test(n)) return {primary:['Брахиалис'],secondary:[['Бицепс',0.5],['Предплечья',0.5]]};
   if(/сгиб|бицепс/.test(n)) return {primary:['Бицепс'],secondary:[['Брахиалис',0.5],['Предплечья',0.25]]};
-  if(/подтяг/.test(n)) return {primary:['Широчайшие'],secondary:[['Бицепс',0.5],['Верх спины',0.5]]};
+  if(/подтяг|негатив/.test(n)) return {primary:['Широчайшие'],secondary:[['Бицепс',0.5],['Верх спины',0.5],['Предплечья',0.25]]};
   if(/развод|подъем.*сторон|подъём.*сторон|махи.*сторон/.test(n)) return {primary:['Средняя дельта'],secondary:[['Трапеции',0.25]]};
-  if(/жим.*стоя|жим.*вверх|армейск/.test(n)) return {primary:['Передняя дельта'],secondary:[['Трицепс',0.5],['Средняя дельта',0.5]]};
+  if(/жим.*стоя|жим.*вверх|армейск/.test(n)) return {primary:['Передняя дельта'],secondary:[['Трицепс',0.5],['Средняя дельта',0.5],['Кор',0.25]]};
   if(/жим|отжим/.test(n)) return {primary:['Грудь'],secondary:[['Трицепс',0.5],['Передняя дельта',0.5]]};
   if(/присед|выпад/.test(n)) return {primary:['Квадрицепс','Ягодицы'],secondary:[['Задняя поверхность бедра',0.25]]};
   if(/румын|станов/.test(n)) return {primary:['Задняя поверхность бедра','Ягодицы'],secondary:[['Разгибатели спины',0.5]]};
   if(/икр/.test(n)) return {primary:['Икры'],secondary:[]};
-  if(/тяга|греб|развод.*наклон/.test(n)) return {primary:['Широчайшие','Верх спины'],secondary:[['Бицепс',0.5],['Задняя дельта',0.5]]};
+  if(/тяга|греб|развод.*наклон/.test(n)) return {primary:['Широчайшие','Верх спины'],secondary:[['Бицепс',0.5],['Задняя дельта',0.5],['Предплечья',0.25]]};
   return {primary:['Не распределено'],secondary:[]};
 }
 function muscleGroupForExercise(name){return exerciseMuscleProfile(name).primary.join(' / ');}

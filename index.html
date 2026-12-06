@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 1">
+  <div class="app-build-tag" aria-label="Версия приложения 20">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 19</span>
+    <span class="app-build-version">ВЕРСИЯ 20</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -678,30 +678,34 @@ function parseTotalReps(setsStr){
 }
 
 /* ---- расписание и шаблоны недели ---- */
-var WORKOUT_SCHEDULE = {1:'A', 3:'B', 5:'C'}; // 0=вс: Пн=A, Ср=B, Пт=C
+var WORKOUT_SCHEDULE = {1:'A', 3:'B', 5:'C'}; // Пн=A, Ср=B, Пт=C
+// Гипертрофия верха: грудь 8, спина 12, бицепс 9, трицепс 6,
+// средняя и задняя дельты по 6 прямых подходов в неделю.
 var WORKOUT_TEMPLATES = {
-  A: [ // Подтягивания → бицепс → обязательный жим гантелей
-    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'3/3/3'}},
+  A: [ // Понедельник — грудь, спина, бицепс
+    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'5/5/4'}},
+    {name:'Жим гантелей лёжа на полу', n:4, start:{weight:20, sets:'8/8/8/8'}},
+    {name:'Тяга гантели одной рукой', n:3, start:{weight:18, sets:'8/8/8'}},
     {name:'Сгибание рук со штангой', n:3, start:{weight:27, sets:'8/8/8'}},
-    {name:'Тяга гантели одной рукой', n:3, start:{weight:15, sets:'10/10/10'}},
-    {name:'Жим гантелей лёжа на полу', n:4, start:{weight:13.5, sets:'12/12/12/12'}}
+    {name:'Подъём гантелей в стороны', n:3, start:{weight:3, sets:'12/12/12'}}
   ],
-  B: [ // Подтягивания первыми; жим гантелей вместо любого жима штанги лёжа на полу
-    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'3/3/3'}},
-    {name:'Молотковые сгибания гантелей', n:3, start:{weight:9, sets:'12/12/12'}},
+  B: [ // Среда — плечи и руки
+    {name:'Жим штанги стоя', n:3, start:{weight:27, sets:'8/8/8'}},
+    {name:'Подъём гантелей в стороны', n:3, start:{weight:3, sets:'12/12/12'}},
+    {name:'Разведение гантелей в наклоне', n:3, start:{weight:3, sets:'12/12/12'}},
+    {name:'Молотковые сгибания гантелей', n:3, start:{weight:11, sets:'10/10/10'}},
+    {name:'Разгибания на трицепс', n:3, start:{weight:7.5, sets:'10/10/10'}}
+  ],
+  C: [ // Пятница — грудь, спина, руки
+    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'5/5/4'}},
+    {name:'Жим гантелей лёжа на полу', n:4, start:{weight:20, sets:'8/8/8/8'}},
+    {name:'Тяга гантели одной рукой', n:3, start:{weight:18, sets:'8/8/8'}},
+    {name:'Попеременное сгибание гантелей', n:3, start:{weight:10.75, sets:'10/10/10'}},
     {name:'Разгибания на трицепс', n:3, start:{weight:7.5, sets:'10/10/10'}},
-    {name:'Подъём гантелей в стороны', n:3, start:{weight:5.5, sets:'12/12/12'}},
-    {name:'Жим гантелей лёжа на полу', n:4, start:{weight:13.5, sets:'12/12/12/12'}}
-  ],
-  C: [
-    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'3/3/3'}},
-    {name:'Попеременное сгибание гантелей', n:3, start:{weight:9, sets:'8/8/8'}},
-    {name:'Тяга гантели одной рукой', n:3, start:{weight:15, sets:'10/10/10'}},
-    {name:'Подъём гантелей в стороны', n:3, start:{weight:5.5, sets:'12/12/12'}},
-    {name:'Жим гантелей лёжа на полу', n:4, start:{weight:13.5, sets:'12/12/12/12'}}
+    {name:'Разведение гантелей в наклоне', n:3, start:{weight:3, sets:'12/12/12'}}
   ]
 };
-var WORKOUT_DAY_TITLES = {A:'Бицепс + грудь + спина', B:'Бицепс + трицепс + спина', C:'Бицепс + грудь + спина'};
+var WORKOUT_DAY_TITLES = {A:'Грудь + спина + бицепс', B:'Плечи + руки', C:'Грудь + спина + руки'};
 
 function isBodyweightName(n){ return /подтяг|негатив|отжим|скручив|планк|подъ[её]м.*(ног|колен)|пресс|велосипед/i.test(n||''); }
 function bodyKgAtDate(date){
@@ -965,13 +969,16 @@ function planForExercise(item, date){
 }
 
 function workoutPriority(name){
-  var p=exerciseMuscleProfile(name), all=p.primary.concat(p.secondary.map(function(x){return x[0];}));
-  if(isBodyweightName(name) && /подтяг|негатив/.test(String(name||'').toLowerCase())) return -1;
-  if(all.some(function(x){return /бицепс|брахиалис/.test(x);})) return 0;
-  if(all.some(function(x){return /грудь/.test(x);})) return 1;
-  if(all.some(function(x){return /широчайшие|верх спины|спина/.test(x);})) return 2;
-  if(all.some(function(x){return /трицепс/.test(x);})) return 3;
-  return 4;
+  var n=String(name||'').toLowerCase();
+  if(/подтяг|негатив/.test(n)) return 0;
+  if(/жим гантелей лёжа|жим гантелей лежа/.test(n)) return 1;
+  if(/тяга гантели/.test(n)) return 2;
+  if(/жим штанги стоя/.test(n)) return 3;
+  if(/сгибание|молотков|попеременное/.test(n)) return 4;
+  if(/разгибания на трицепс/.test(n)) return 5;
+  if(/подъём гантелей в стороны|подъем гантелей в стороны/.test(n)) return 6;
+  if(/разведение гантелей в наклоне/.test(n)) return 7;
+  return 8;
 }
 function orderWorkoutRows(rows){return (rows||[]).map(function(w,i){return {w:w,i:i};}).sort(function(a,b){return workoutPriority(a.w.name)-workoutPriority(b.w.name)||a.i-b.i;}).map(function(x){return x.w;});}
 function exerciseSessions(name){return collectExerciseHistory(name).filter(function(x){return x && x.date;}).sort(function(a,b){return a.date.localeCompare(b.date);});}

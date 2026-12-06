@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 1">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 15</span>
+    <span class="app-build-version">ВЕРСИЯ 16</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -2586,8 +2586,45 @@ function weekPlanBlock(){
   var rows=names.map(function(m){var v=d.sets[m]||0,mx=MUSCLE_WEEK_TARGETS[m]?MUSCLE_WEEK_TARGETS[m][1]:12,pct=Math.round(v/mx*100),vs=(Math.round(v*10)/10).toString().replace('.',',');
     var big=WEEK_BIG.indexOf(m)>=0;
     return '<div style="margin:7px 0;'+(big?'padding:7px 9px;border-radius:10px;background:rgba(47,107,79,.12);border-left:4px solid var(--green,#2f6b4f);':'')+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;"><span><b>'+(big?'◆ ':'')+m+'</b>: '+vs+' подх. ('+pct+'% загрузки)</span><button class="btn ghost" style="padding:4px 12px;font-size:12px;" onclick="openWeekAdd(\''+m+'\')">Добавить</button></div><div style="height:6px;background:var(--line,#ddd);border-radius:4px;margin-top:4px;"><div style="height:6px;width:'+Math.min(100,pct)+'%;background:'+(pct>100?'#b7791f':'var(--green,#2f6b4f)')+';border-radius:4px;"></div></div></div>';}).join('');
-  return '<div class="section-title">'+title+'</div><div class="card"><div style="font-size:13px;margin-bottom:6px;">Количество планируемых подходов: <b>'+d.total+'</b></div>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Загрузка — доля от недельного максимума по мышце (бицепс 12, трицепс 10, средняя дельта 10, остальные 12). Вспомогательные мышцы учитываются с коэффициентом. ◆ — крупные мышцы (грудь, спина, ноги).</div></div>';
+  return '<div class="section-title">'+title+'</div><div class="card"><div style="font-size:13px;margin-bottom:6px;">Количество планируемых подходов: <b>'+d.total+'</b></div><button class="btn ghost" style="width:100%;margin-bottom:8px;" onclick="autoPlanWeek()">⚙ Автоплан недели</button>'+rows+'<div style="font-size:10px;color:var(--muted);margin-top:7px;">Загрузка — доля от недельного максимума по мышце (бицепс 12, трицепс 10, средняя дельта 10, остальные 12). Вспомогательные мышцы учитываются с коэффициентом. ◆ — крупные мышцы (грудь, спина, ноги).</div></div>';
 }
+/* ===== Автоплан: добирает мышцы до минимума недели, ничего не удаляет ===== */
+var AUTO_MIN={'Бицепс':8,'Трицепс':6,'Грудь':8,'Широчайшие':8,'Верх спины':8,'Средняя дельта':6,'Задняя дельта':6,'Пресс':6};
+var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:4,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
+window.autoPlanWeek=function(){
+  var d=weekPlanData(currentDate),today=todayStr(),cur=Object.assign({},d.sets),acts=[],pend=[];
+  var days=d.days.filter(function(x){return x>=today&&WORKOUT_SCHEDULE[new Date(x+'T00:00:00').getDay()]&&!(d.rows[x]||[]).some(function(w){return w.done;});});
+  if(!days.length){showToast('Нет будущих тренировочных дней на этой неделе');return;}
+  var add=function(name,k){var p=exerciseMuscleProfile(name);(p.primary||[]).forEach(function(m){cur[m]=(cur[m]||0)+k;});(p.secondary||[]).forEach(function(x){cur[x[0]]=(cur[x[0]]||0)+k*x[1];});};
+  var dayLoad=function(x){return (d.rows[x]||[]).reduce(function(t,w){return t+rowPlanSets(w);},0)+pend.filter(function(q){return q.day===x;}).reduce(function(t,q){return t+q.n;},0);};
+  Object.keys(AUTO_MIN).forEach(function(m){
+    var guard=0;
+    while((cur[m]||0)<AUTO_MIN[m]-0.01&&guard++<12){
+      var best=null;
+      days.forEach(function(x){(d.rows[x]||[]).forEach(function(w){if(w.done)return;var p=exerciseMuscleProfile(w.name);if((p.primary||[]).indexOf(m)<0)return;
+        var extra=acts.filter(function(a){return a.row===w;}).length;if(rowPlanSets(w)+extra>=5)return;
+        if(!best||rowPlanSets(w)+extra<best.n)best={day:x,row:w,n:rowPlanSets(w)+extra};});});
+      pend.forEach(function(q){if((exerciseMuscleProfile(q.name).primary||[]).indexOf(m)>=0&&q.n<5&&(!best||q.n<best.n))best={day:q.day,pend:q,n:q.n};});
+      if(best){if(best.pend){best.pend.n++;best.pend.extra++;}else acts.push({day:best.day,row:best.row});add(best.row?best.row.name:best.pend.name,1);continue;}
+      var c=AUTO_CAND[m];if(!c||pend.some(function(q){return q.name===c.name;})||Object.keys(d.rows).some(function(x){return (d.rows[x]||[]).some(function(w){return w.name===c.name;});}))break;
+      var day=days.slice().sort(function(a,b){return dayLoad(a)-dayLoad(b);})[0];pend.push({day:day,name:c.name,n:3,extra:0,item:c});add(c.name,3);
+    }
+  });
+  if(!acts.length&&!pend.length){showToast('Все мышцы уже получают минимум недели');return;}
+  var fmt=function(x){return WEEK_DAYS[(new Date(x+'T00:00:00').getDay()+6)%7]+' '+(+x.slice(8));},lines=[];
+  var cnt={};acts.forEach(function(a){var k=a.day+'|'+a.row.name;cnt[k]=(cnt[k]||{day:a.day,name:a.row.name,k:0});cnt[k].k++;});
+  Object.keys(cnt).forEach(function(k){lines.push(fmt(cnt[k].day)+': '+cnt[k].name+' +'+cnt[k].k+' подх.');});
+  pend.forEach(function(q){lines.push(fmt(q.day)+': новое «'+q.name+'» 3 подх.'+(q.extra?' (+'+q.extra+')':''));});
+  var over=Object.keys(cur).filter(function(m){var mx=MUSCLE_WEEK_TARGETS[m]?MUSCLE_WEEK_TARGETS[m][1]:12;return cur[m]>mx+0.5&&m!=='Не распределено'&&m!=='Плечевая';});
+  if(!confirm('Автоплан добавит:\n'+lines.join('\n')+(over.length?'\n\nВыше максимума (автоплан не убирает): '+over.join(', '):'')+'\n\nПрименить?'))return;
+  var byDay={};
+  var rowsOf=function(x){if(!byDay[x])byDay[x]=getWorkouts(x)||[];return byDay[x];};
+  acts.forEach(function(a){var w=rowsOf(a.day).filter(function(r){return r&&r.id===a.row.id})[0];if(!w)return;var key=w.targetSets?'targetSets':'sets',arr=parseSetArray(w[key]||'');if(!arr.length)arr=[10];arr.push(arr[arr.length-1]);w[key]=arr.join('/');w.manual=true;w.auto=false;});
+  pend.forEach(function(q){var nx=planForExercise(Object.assign({},q.item,{name:q.name}),q.day),arr=parseSetArray(nx.sets||q.item.start.sets);for(var i=0;i<q.extra;i++)arr.push(arr[arr.length-1]);
+    rowsOf(q.day).push({id:uid(),name:q.name,weight:nx.weight,sets:'',targetWeight:nx.weight,targetSets:arr.join('/'),advice:nx.text,planned:true,done:false,fromDate:nx.fromDate||null,tpl:null,auto:false,manual:true});});
+  Object.keys(byDay).forEach(function(x){markPlanCustom(x);saveWorkouts(x,byDay[x]);});
+  showToast('Автоплан применён');render();
+};
 window.openWeekAdd=function(muscle){
   var root=document.getElementById('modalRoot'),d=weekPlanData(currentDate),today=todayStr();
   var html=d.days.map(function(day,i){var rows=d.rows[day]||[];
@@ -4254,6 +4291,7 @@ function exerciseMuscleRules(name){
   if(/разгиб|француз/.test(n) && !/спин|ног/.test(n)) return {primary:['Трицепс'],secondary:[]};
   if(/развед|разводк|задн.*дельт/.test(n) && /наклон|задн/.test(n)) return {primary:['Задняя дельта'],secondary:[['Верх спины',0.5],['Трапеции',0.25]]};
   if(/развед|разводк/.test(n) && /(леж|пол|грудь|скамь)/.test(n)) return {primary:['Грудь'],secondary:[['Передняя дельта',0.25]]};
+  if(/шраг/.test(n)) return {primary:['Трапеции'],secondary:[['Предплечья',0.25]]};
   if(/отжим/.test(n)) return {primary:['Грудь'],secondary:[['Трицепс',0.5],['Передняя дельта',0.5],['Кор',0.25]]};
   if(/жим/.test(n) && /(узк|трицепс)/.test(n)) return {primary:['Трицепс'],secondary:[['Грудь',0.5],['Передняя дельта',0.25]]};
   if(/молот/.test(n)) return {primary:['Брахиалис'],secondary:[['Бицепс',0.5],['Предплечья',0.5]]};

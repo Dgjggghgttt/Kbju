@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 22">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 22</span>
+    <span class="app-build-version">ВЕРСИЯ 23</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -788,9 +788,9 @@ function suggestNextSession(last, name){
   // общей усталости других мышечных групп и не возвращаем стартовые 3/3/3.
   if(bw && sets.length){
     if(minRirPlaceholder(last) <= 0) return {weight:last.weight,sets:sets.join('/'),text:'Был отказной подход — повтори тот же результат.'};
-    var pullNext=sets.slice().sort(function(a,b){return b-a;}), weakest=Math.min.apply(null,pullNext), pi=pullNext.indexOf(weakest);
+    var pullNext=sets.slice(), weakest=Math.min.apply(null,pullNext), pi=pullNext.indexOf(weakest);
     pullNext[pi]=Math.min(15,pullNext[pi]+1);
-    return {weight:last.weight,sets:pullNext.join('/'),text:'Добавь один повтор в самый слабый подход: '+pullNext.join('/')+'.'};
+    return {weight:last.weight,sets:pullNext.join('/'),text:'Добавь один повтор в самый слабый подход при текущем количестве подходов: '+pullNext.join('/')+'.'};
   }
   var fatigue=recentTrainingFatigue();
   if(fatigue.high && sets.length>2){return {weight:last.weight,sets:sets.slice(0,-1).join('/'),text:'Автоконтроль объёма: высокая нагрузка за 7 дней ('+fatigue.sessions+' тренировок, '+fatigue.sets+' подходов). Временно убери один подход и не повышай вес.'};}
@@ -956,10 +956,22 @@ function planForExercise(item, date){
   var last = getLastRealSession(item.name, date);
   var next = null, fromDate = null, startNote = '';
   if(last && (last.weight != null || item.bw || isBodyweightName(item.name)) && (!setsBroken(last.sets) || item.bw || isBodyweightName(item.name))){
-    if(last.planned && !last.done){
-      next={weight:last.weight,sets:last.sets,text:'Перенос последней цели: предыдущая тренировка ещё не выполнена, поэтому повторы не увеличиваются автоматически.'};
+    // Частота учитывается через число подходов в текущем шаблоне.
+    // Если тренировка стала короче (например, 3 подхода -> 2 через день),
+    // берём лучшие фактически выполненные подходы, а затем прогрессируем
+    // внутри нового объёма. Так 5/5/4 при цели в 2 подхода превращается в 6/5,
+    // а не в 5/5 после механического обрезания третьего подхода.
+    var adaptedLast=Object.assign({},last), actual=parseSetArray(last.sets), wanted=Math.max(1,+item.n||actual.length);
+    if(actual.length>wanted){
+      actual=actual.slice().sort(function(a,b){return b-a;}).slice(0,wanted);
     }else{
-      next = suggestNextSession(last, item.name);
+      while(actual.length<wanted) actual.push(actual.length?actual[actual.length-1]:8);
+    }
+    adaptedLast.sets=actual.join('/');
+    if(last.planned && !last.done){
+      next={weight:last.weight,sets:adaptedLast.sets,text:'Перенос последней цели с учётом '+wanted+' рабочих подходов в текущей ротации; предыдущая тренировка ещё не выполнена.'};
+    }else{
+      next = suggestNextSession(adaptedLast, item.name);
     }
     fromDate = last.date;
   }

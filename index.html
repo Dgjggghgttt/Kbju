@@ -217,7 +217,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 22">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 2</span>
+    <span class="app-build-version">ВЕРСИЯ 3</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -4766,7 +4766,7 @@ function collectAllData(){
   try{if(_storageOk){for(var pi=0;pi<localStorage.length;pi++){var pk=localStorage.key(pi);if(pk&&pk.indexOf('planCustom:')===0)planCustom[pk.slice(11)]=1;}}}catch(e){}
   Object.keys(_memStore).forEach(function(k){if(k.indexOf('planCustom:')===0&&_memStore[k])planCustom[k.slice(11)]=1;});
   return {
-    version: 12, appVersion: 12,
+    version: 13, appVersion: 13,
     exportedAt: new Date().toISOString(),
     products: products,
     goals: goals,
@@ -4780,6 +4780,7 @@ function collectAllData(){
     exercises: exercises,
     diary: diary,
     workouts: workouts,
+    trainingSessions: trainingJournalList(),
     bike: bike,
     dayCompleteness: sGet('dayCompleteness', {}),
     dayTemplate: dayTemplate,
@@ -4872,8 +4873,8 @@ function importData(ev){
   reader.onload = async function(){
     try{
       var data = JSON.parse(reader.result);
-      if(!data || typeof data !== 'object' || Array.isArray(data) || (data.version!=null && (!Number.isFinite(+data.version) || +data.version>12))) throw new Error('bad backup');
-      var arrayKeys = ['products','weightLog','measureLog','favorites','exercises','mealTemplates'];
+      if(!data || typeof data !== 'object' || Array.isArray(data) || (data.version!=null && (!Number.isFinite(+data.version) || +data.version>13))) throw new Error('bad backup');
+      var arrayKeys = ['products','weightLog','measureLog','favorites','exercises','mealTemplates','trainingSessions'];
       arrayKeys.forEach(function(k){ if(data[k] != null && !Array.isArray(data[k])) throw new Error('bad '+k); });
       ['diary','workouts','bike','goals','waterLog','equipmentConfig','creatineLog','trainingDays','mealPlan','shopChecked','inventory','dayCompleteness','dayTemplate','recovery','muscleVolumeTargets'].forEach(function(k){
         if(data[k] != null && (typeof data[k] !== 'object' || Array.isArray(data[k]) && !['diary','workouts','bike'].includes(k))) throw new Error('bad '+k);
@@ -4903,6 +4904,11 @@ function importData(ev){
         if(w.weight!=null && (!isFinite(+w.weight) || +w.weight<0))throw new Error('bad workout weight');
         if(w.rirBySet!=null && (!Array.isArray(w.rirBySet) || w.rirBySet.some(function(v){return !Number.isInteger(+v)||+v<0||+v>4;})))throw new Error('bad workout RIR');
       });});
+      if(data.trainingSessions) data.trainingSessions.forEach(function(session){
+        if(!session || typeof session!=='object' || Array.isArray(session) || !isValidISODate(session.date) || !Array.isArray(session.sets)) throw new Error('bad training session');
+        session.sets.forEach(function(x){if(!x || typeof x!=='object' || Array.isArray(x) || typeof x.name!=='string' || !isFinite(+x.weight) || +x.weight<0 || !Number.isFinite(+x.reps) || +x.reps<0) throw new Error('bad training set');});
+        ['started','ended','plannedSets','completedSets'].forEach(function(k){if(session[k]!=null && !isFinite(+session[k]))throw new Error('bad session '+k);});
+      });
       if(data.bike) Object.keys(data.bike).forEach(function(d){var b=data.bike[d];if(!b || !isFinite(+b.km) || +b.km<0)throw new Error('bad bike');});
       if(data.products) data.products.forEach(function(pr){
         if(!pr || typeof pr!=='object' || typeof pr.name!=='string')throw new Error('bad product');
@@ -4911,7 +4917,8 @@ function importData(ev){
       var nDiary=Object.keys(data.diary||{}).reduce(function(n,d){return n+(data.diary[d]||[]).length;},0);
       var nWork=Object.keys(data.workouts||{}).reduce(function(n,d){return n+(data.workouts[d]||[]).length;},0);
       var nWeight=(data.weightLog||[]).length;
-      if(!confirm('Импорт заменит текущие данные. В файле: '+(data.products||[]).length+' продуктов, '+nDiary+' записей питания, '+nWork+' записей тренировок, '+nWeight+' взвешиваний. Перед импортом рекомендуется сделать экспорт текущих данных. Продолжить?')) return;
+      var nSessions=(data.trainingSessions||[]).filter(function(x){return x.status==='finished' && (x.sets||[]).length;}).length;
+      if(!confirm('Импорт заменит текущие данные. В файле: '+(data.products||[]).length+' продуктов, '+nDiary+' записей питания, '+nWork+' записей плана, '+nSessions+' завершённых тренировок в журнале, '+nWeight+' взвешиваний. Если в файле нет trainingSessions, текущий журнал завершённых тренировок будет сохранён. Продолжить?')) return;
       // Снимок ключей localStorage позволяет откатить импорт при ошибке записи; новые архивы имеют версию схемы.
       // Импорт старых версий остаётся совместимым, неизвестные будущие версии отклоняются.
       var storageBackup = {};
@@ -4946,6 +4953,7 @@ function importData(ev){
         if(data.inventory){inventory=data.inventory;sSet('inventory',inventory);}
         if(data.diary){ diaryCache={}; Object.keys(data.diary).forEach(function(d){diaryCache[d]=data.diary[d];sSet('diary:'+d,data.diary[d]);}); }
         if(data.workouts){ workoutCache={}; Object.keys(data.workouts).forEach(function(d){workoutCache[d]=data.workouts[d];sSet('workout:'+d,data.workouts[d]);}); }
+        if(Array.isArray(data.trainingSessions)){var existingSessions=trainingJournalList();var incomingSessions=data.trainingSessions;var byId={};existingSessions.forEach(function(x){byId[String(x.id)]=x;});incomingSessions.forEach(function(x){byId[String(x.id||uid())]=x;});var mergedSessions=Object.keys(byId).map(function(k){return byId[k];}).sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''))||(+a.started||0)-(+b.started||0);}).slice(-300);sSet('trainingSessions',mergedSessions); }
         if(data.bike){ bikeCache={}; Object.keys(data.bike).forEach(function(d){var b=data.bike[d];if(b&&b.km>0){bikeCache[d]={km:+b.km,kcal:bikeKcalFromKm(+b.km)};sSet('bike:'+d,bikeCache[d]);}}); }
       }catch(writeErr){
         products=oldState.products;goals=oldState.goals;weightLog=oldState.weightLog;waterLog=oldState.waterLog;equipmentConfig=oldState.equipmentConfig;measureLog=oldState.measureLog;creatineLog=oldState.creatineLog;favorites=oldState.favorites;trainingDays=oldState.trainingDays;exercises=oldState.exercises;dayTemplate=oldState.dayTemplate;diaryCache=oldState.diaryCache;workoutCache=oldState.workoutCache;bikeCache=oldState.bikeCache;

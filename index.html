@@ -8,8 +8,8 @@
 <meta name="application-name" content="КБЖУ — дневник">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="КБЖУ v1">
-<meta name="application-version" content="1">
+<meta name="apple-mobile-web-app-title" content="КБЖУ v5">
+<meta name="application-version" content="5">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -761,9 +761,10 @@ function recentTrainingFatigue(){
 }
 
 /** Минимальный шаг веса по инвентарю: блины 1,25 / 2,5 / 3 кг. Гантели: 1 блин 1,25 на гантель; штанга: 1,25 на сторону = 2,5 кг */
-function isSingleDumbbell(name){return /одной рук|одноруч|одной гантел|концентр/i.test(String(name||''));}
+function isDumbbellExercise(name){return /гантел|молот|разгибан.*трицепс|трицепс.*разгибан/i.test(String(name||''));}
+function isSingleDumbbell(name){return /одной рук|одноруч|одной гантел|концентр|разгибан.*трицепс|трицепс.*разгибан/i.test(String(name||''));}
 function weightStepFor(name){
-  var isDb=/гантел|молот/i.test(String(name||'')),pool=equipmentPlatePool(isDb,isSingleDumbbell(name));
+  var isDb=isDumbbellExercise(name),pool=equipmentPlatePool(isDb,isSingleDumbbell(name));
   return pool.length?Math.min.apply(null,pool.map(function(x){return +x.weight;})):(isDb?1.25:2.5);
 }
 function adaptiveLoadWeight(name,currentW,avgReps,targetReps){
@@ -826,6 +827,20 @@ function suggestNextSession(last, name){
     for(var bi=0;bi<bodyNext.length-1;bi++){if(bodyNext[bi]===bodyNext[addIndex]){addIndex=bi;break;}}
     bodyNext[addIndex] = Math.min(15, bodyNext[addIndex] + 1);
     return {weight:last.weight, sets:bodyNext.join('/'), text:'Добавь один повтор по распределению нагрузки: '+bodyNext.join('/')+'. Когда все подходы станут ровными и техника сохранится, добавляй следующий повтор.'};
+  }
+
+  // Сильный разброс с экстремально высокими повторами означает, что вес слишком лёгкий
+  // для первых подходов. Не добавляем ещё один повтор в слабый последний подход.
+  if(!bw && maxRep>=20 && maxRep>=minRep*2){
+    var currentOut=Number(last.weight), cappedBest=Math.min(maxRep,20);
+    var outWeight=adaptiveLoadWeight(name||last.name,currentOut,cappedBest,10);
+    outWeight=Math.min(outWeight,currentOut*1.15);
+    outWeight=equipmentSnapWeight(name||last.name,outWeight);
+    if(outWeight<=currentOut)outWeight=equipmentSnapWeight(name||last.name,currentOut+weightStepFor(name||last.name));
+    if(outWeight>currentOut){
+      var outSets=sets.map(function(){return 8;}).join('/');
+      return {weight:outWeight,sets:outSets,text:'Слишком большой разброс: '+sets.join('/')+' повторов. Первые подходы явно слишком лёгкие. Повышаем вес примерно на 10–15% (без резкого скачка) и начинаем с 8 повторов в каждом подходе; затем подбираем нагрузку по фактическому результату.'};
+    }
   }
 
   // Адаптивное повышение: учитываем не только достижение 12 повторов,
@@ -2620,7 +2635,7 @@ function repairPlanRow(w,day){
   if(!w||w.done||!(w.planned))return false;
   var ch=false;
   if(isBodyweightName(w.name)){var bk=bodyKgAtDate(day)||bodyKgNow();if(bk&&w.weight!=bk){w.weight=bk;w.targetWeight=bk;ch=true;}}
-  else if(/гантел|молот/i.test(w.name)&&w.weight>0&&w.weight<=(+equipmentConfig.dumbbell.handle||0.5)+0.001){var sn=equipmentSnapWeight(w.name,2);if(sn>w.weight){w.weight=sn;w.targetWeight=sn;ch=true;}}
+  else if(isDumbbellExercise(w.name)&&w.weight>0&&w.weight<=(+equipmentConfig.dumbbell.handle||0.5)+0.001){var sn=equipmentSnapWeight(w.name,2);if(sn>w.weight){w.weight=sn;w.targetWeight=sn;ch=true;}}
   return ch;
 }
 function weekPlanData(date){
@@ -2795,7 +2810,7 @@ function workoutFlowKey(date){return 'workoutFlow:'+date;}
 function workoutFlowState(){return sGet(workoutFlowKey(currentDate),null);}
 function equipmentPlanForExercise(name,target){
   if(!(target>0)||isBodyweightName(name))return null;
-  var db=/гантел|молот/i.test(String(name||'')),single=db&&isSingleDumbbell(name),base=db?(+equipmentConfig.dumbbell.handle||0):(+equipmentConfig.barbell.bar||0),pool={};
+  var db=isDumbbellExercise(name),single=db&&isSingleDumbbell(name),base=db?(+equipmentConfig.dumbbell.handle||0):(+equipmentConfig.barbell.bar||0),pool={};
   var src=db?(equipmentConfig.barbell.plates||[]).concat(equipmentConfig.dumbbell.plates||[]):(equipmentConfig.barbell.plates||[]);
   src.forEach(function(x){pool[+x.weight]=(pool[+x.weight]||0)+(+x.count||0);});
   var weights=Object.keys(pool).map(Number).sort(function(a,b){
@@ -2832,7 +2847,7 @@ function equipmentTransitionText(from,to){
   if(!to||isBodyweightName(to.name))return '';
   var p=equipmentPlanForExercise(to.name,to.weight),lines=[];
   if(from&&!isBodyweightName(from.name)){
-    var oldDb=/гантел|молот/i.test(from.name),newDb=/гантел|молот/i.test(to.name);
+    var oldDb=isDumbbellExercise(from.name),newDb=isDumbbellExercise(to.name);
     if(oldDb===newDb&&Math.abs((+from.weight||0)-(+to.weight||0))<0.001)return 'Сборка не меняется — оставь блины на месте.';
     var old=equipmentPlanForExercise(from.name,from.weight);
     if(old&&old.exact&&old.plates.length)lines.push('Сними '+(old.db?(old.single?'с гантели':'с каждой гантели'):'со штанги')+': '+old.plates.map(function(x){return x.weight+' кг × '+x.count;}).join(', ')+'.');
@@ -5739,7 +5754,7 @@ function equipmentPlatePool(isDb,single){
 function parsePlateInventory(text){return String(text||'').split(/[;\n]+/).map(function(x){var m=x.trim().match(/^(\d+(?:[.,]\d+)?)\s*[:xх]\s*(\d+)$/i);return m?{weight:numInput(m[1]),count:Math.max(0,Math.floor(+m[2]))}:null;}).filter(function(x){return x&&x.weight>0&&x.count>0;});}
 function formatPlateInventory(arr){return (arr||[]).map(function(x){return String(x.weight)+':'+x.count;}).join('; ');}
 function equipmentSnapWeight(name,target){
-  var isDb=/гантел|молот/i.test(String(name||'')),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell,base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=equipmentPlatePool(isDb,isSingleDumbbell(name));
+  var isDb=isDumbbellExercise(name),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell,base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=equipmentPlatePool(isDb,isSingleDumbbell(name));
   if(!plates.length||!(target>0))return target;
   // гантель: любые блины по штукам, стороны могут быть разными; штанга: блины парами, одинаково на обе стороны
   var sums=[0];plates.forEach(function(pl){var before=sums.slice();for(var n=1;n<=pl.count;n++)before.forEach(function(v){sums.push(v+n*(+pl.weight));});sums=Array.from(new Set(sums.map(function(v){return Math.round(v*100)/100;}))).slice(0,6000);});

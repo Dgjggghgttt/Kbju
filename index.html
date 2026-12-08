@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, ">
-<title>КБЖУ — дневник v1</title>
+<title>КБЖУ — дневник v4</title>
 <meta name="theme-color" content="#3c6e47">
 <meta name="application-name" content="КБЖУ — дневник">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 22">
+  <div class="app-build-tag" aria-label="Версия приложения 4">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 3</span>
+    <span class="app-build-version">ВЕРСИЯ 4</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -862,7 +862,7 @@ function suggestNextSession(last, name){
 function exerciseMatchKey(name){
   var n = (name||'').toLowerCase().replace(/[ё]/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
   if(/подтяг/.test(n)) return 'pullup';
-  if(/жим/.test(n) && /(леж|полу|пол|floor)/.test(n)) return 'floorpress_dumbbell';
+  if(!/отжим/.test(n) && /жим/.test(n) && /(леж|полу|пол|floor)/.test(n)) return 'floorpress_dumbbell';
   if(/жим/.test(n) && /(стоя|вверх|плеч)/.test(n)) return 'overheadpress';
   if(/сгиб|подъем|подьем/.test(n) && /штанг/.test(n)) return 'barbellcurl';
   if(/молот/.test(n)) return 'hammercurl';
@@ -2798,10 +2798,27 @@ function equipmentPlanForExercise(name,target){
   var db=/гантел|молот/i.test(String(name||'')),single=db&&isSingleDumbbell(name),base=db?(+equipmentConfig.dumbbell.handle||0):(+equipmentConfig.barbell.bar||0),pool={};
   var src=db?(equipmentConfig.barbell.plates||[]).concat(equipmentConfig.dumbbell.plates||[]):(equipmentConfig.barbell.plates||[]);
   src.forEach(function(x){pool[+x.weight]=(pool[+x.weight]||0)+(+x.count||0);});
-  var weights=Object.keys(pool).map(Number).sort(function(a,b){return b-a;});
-  var units={};weights.forEach(function(w){var raw=pool[w];units[w]=db&&!single?Math.floor(raw/2):raw;units[w]=Math.floor(units[w]/2)*2;});
-  var need=Math.round((+target-base)*100),solution=null,chosen={};
-  function walk(i,left){if(left===0){solution=Object.assign({},chosen);return true;}if(i>=weights.length||left<0)return false;var w=weights[i],unit=Math.round(w*200),max=Math.min(units[w],Math.floor(left/unit)*2);for(var n=max;n>=0;n-=2){chosen[w]=n;if(walk(i+1,left-n*unit))return true;}delete chosen[w];return false;}
+  var weights=Object.keys(pool).map(Number).sort(function(a,b){
+    if(db){var pref={3:0,2.5:1,5:2,1.25:3,0.5:4};return (pref[a]??9)-(pref[b]??9);}
+    return b-a;
+  });
+  // Для двух гантелей считаем доступное количество на ОДНУ гантель
+  // и сохраняем симметрию по двум сторонам каждой гантели.
+  // Для одной гантели разрешаем нечётное число блинов и асимметричную сборку.
+  var units={};weights.forEach(function(w){
+    var raw=pool[w];
+    units[w]=single?raw:(db?Math.floor(raw/2):Math.floor(raw/2)*2);
+    if(db&&!single)units[w]=Math.floor(units[w]/2)*2;
+    if(!db)units[w]=Math.floor(units[w]/2)*2;
+  });
+  var need=Math.round((+target-base)*100),solution=null,chosen={},step=(db&&single)?1:2;
+  function walk(i,left){
+    if(left===0){solution=Object.assign({},chosen);return true;}
+    if(i>=weights.length||left<0)return false;
+    var w=weights[i],unit=Math.round(w*100),max=Math.min(units[w],Math.floor(left/unit/step)*step);
+    for(var n=max;n>=0;n-=step){chosen[w]=n;if(walk(i+1,left-n*unit))return true;}
+    delete chosen[w];return false;
+  }
   if(need<0||!walk(0,need))return {base:base,plates:[],exact:false,requested:target};
   return {base:base,plates:weights.filter(function(w){return chosen[w]>0;}).map(function(w){return {weight:w,count:chosen[w]};}),exact:true,db:db,single:single};
 }

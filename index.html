@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, ">
-<title>КБЖУ — дневник v4</title>
+<title>КБЖУ — дневник v9</title>
 <meta name="theme-color" content="#3c6e47">
 <meta name="application-name" content="КБЖУ — дневник">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="КБЖУ v5">
-<meta name="application-version" content="5">
+<meta name="apple-mobile-web-app-title" content="КБЖУ v9">
+<meta name="application-version" content="9">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 4">
+  <div class="app-build-tag" aria-label="Версия приложения 9">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 4</span>
+    <span class="app-build-version">ВЕРСИЯ 9</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -227,6 +227,7 @@
     <button data-tab="workouts"><span class="ic">🏋️</span>Тренировки</button>
     <button data-tab="products"><span class="ic">🥫</span>Продукты</button>
     <button data-tab="report"><span class="ic">📊</span>Отчёт</button>
+    <button data-tab="recovery"><span class="ic">🌙</span>Восстановление</button>
   </nav>
 </div>
 <div id="modalRoot"></div>
@@ -322,6 +323,7 @@ var weightLog = [];
 var waterLog = {}; // date -> ml
 var equipmentConfig = {v:2,barbell:{bar:3.5,plates:[{weight:5,count:2},{weight:2.5,count:4},{weight:1.25,count:2},{weight:0.5,count:2}]},dumbbell:{handle:0.5,plates:[{weight:3,count:8},{weight:2.5,count:4},{weight:1.25,count:4}]}};
 var measureLog = []; // {id, date, neck, waist, chest, bicepL, bicepR}
+var bodyCompLog = []; // {id, date, bodyFatPct, bmrKcal, muscleKg} — показатели умных весов
 var creatineLog = {}; // date -> true
 var workoutCache = {}; // date -> [{id, name, weight, sets}]
 var bikeCache = {}; // date -> {km, kcal} | null
@@ -465,10 +467,24 @@ function proteinGoalFor(date){
 }
 
 function activeGoals(date){
-  // Никаких переносов между днями: калории, жиры и углеводы не урезаются
-  // из-за вчерашнего превышения. Контроль калорий и жиров идёт по средней недели.
-  // Белок всегда остаётся отдельной ежедневной целью.
-  return baseGoals(date || currentDate);
+  // Умный углеводный бюджет: недельная калорийность сохраняется,
+  // часть углеводов переносится с дней отдыха на тренировочные дни.
+  date = date || currentDate;
+  var g = baseGoals(date);
+  if(sGet('smartCarbBudget',true)){
+    var start=weekMonday(date), train=0, rest=0, minRestCarbs=Infinity;
+    for(var i=0;i<7;i++){
+      var day=shiftDate(start,i),isTrain=isTrainingDay(day);
+      if(isTrain)train++;else{rest++;minRestCarbs=Math.min(minRestCarbs,baseGoals(day).carbs||0);}
+    }
+    // Ограничиваем перенос доступными углеводами дней отдыха, чтобы не получить отрицательную цель.
+    var shift=train>0&&rest>0?Math.min(20,minRestCarbs*rest/train):0;
+    if(train>0 && rest>0 && shift>0){
+      var delta=isTrainingDay(date)?shift:-(shift*train/rest);
+      g=Object.assign({},g,{carbs:Math.max(0,Math.round(g.carbs+delta)),kcal:Math.max(0,Math.round(g.kcal+delta*4)),smartCarbDelta:Math.round(delta)});
+    }
+  }
+  return g;
 }
 
 /** Средние макросы за последние n полностью отмеченных дней (включая date) */
@@ -805,6 +821,7 @@ function suggestNextSession(last, name){
   var minRep = Math.min.apply(null,sets);
   var maxRep = Math.max.apply(null,sets);
   var avgRep = sets.reduce(function(a,b){return a+b;},0)/sets.length;
+  var highRepIsolation = /развед.*наклон|подъем.*сторон|подъем.*наклон/i.test(String(name||last.name||''));
   // Если большинство подходов ниже нижней границы, снижаем вес,
   // даже если подходы были близки к отказу.
   if(!bw && avgRep < 8 && sets.filter(function(x){return x<8;}).length >= Math.ceil(sets.length/2)){
@@ -832,14 +849,14 @@ function suggestNextSession(last, name){
   // Сильный разброс с экстремально высокими повторами означает, что вес слишком лёгкий
   // для первых подходов. Не добавляем ещё один повтор в слабый последний подход.
   if(!bw && maxRep>=20 && maxRep>=minRep*2){
-    var currentOut=Number(last.weight), cappedBest=Math.min(maxRep,20);
+    var currentOut=Number(last.weight), cappedBest=Math.min(maxRep,25);
     var outWeight=adaptiveLoadWeight(name||last.name,currentOut,cappedBest,10);
     outWeight=Math.min(outWeight,currentOut*1.15);
     outWeight=equipmentSnapWeight(name||last.name,outWeight);
     if(outWeight<=currentOut)outWeight=equipmentSnapWeight(name||last.name,currentOut+weightStepFor(name||last.name));
     if(outWeight>currentOut){
-      var outSets=sets.map(function(){return 8;}).join('/');
-      return {weight:outWeight,sets:outSets,text:'Слишком большой разброс: '+sets.join('/')+' повторов. Первые подходы явно слишком лёгкие. Повышаем вес примерно на 10–15% (без резкого скачка) и начинаем с 8 повторов в каждом подходе; затем подбираем нагрузку по фактическому результату.'};
+      var outSets=sets.map(function(){return highRepIsolation?10:8;}).join('/');
+      return {weight:outWeight,sets:outSets,text:'Слишком большой разброс: '+sets.join('/')+' повторов. Повышаем вес до ближайшего доступного шага (не более чем примерно на 15%) и начинаем с '+(highRepIsolation?10:8)+' повторов в каждом подходе. Дальше оцениваем каждый подход отдельно и корректируем вес по фактическому результату.'};
     }
   }
 
@@ -853,7 +870,18 @@ function suggestNextSession(last, name){
       var minStep=weightStepFor(name||last.name);
       nextW=equipmentSnapWeight(name||last.name,currentW+minStep);
     }
-    if(nextW<=currentW){return {weight:currentW,sets:sets.join('/'),text:'По текущему набору блинов следующий шаг нагрузки недоступен. Проверь настройки оборудования.'};}
+    if(nextW<=currentW){
+      // Нет доступного увеличения веса: продолжаем двойную прогрессию
+      // до верхней границы, затем усложняем темп/вариант упражнения.
+      var capNoLoad = highRepIsolation ? 20 : 15;
+      var noLoadNext = sets.slice(), weakestNoLoad = Math.min.apply(null,noLoadNext);
+      if(weakestNoLoad < capNoLoad){
+        var idxNoLoad = noLoadNext.indexOf(weakestNoLoad);
+        noLoadNext[idxNoLoad] = Math.min(capNoLoad, noLoadNext[idxNoLoad]+1);
+        return {weight:currentW,sets:noLoadNext.join('/'),text:'Следующий вес недоступен с текущим инвентарём. Сохраняем '+currentW+' кг и добавляем повтор в самый слабый подход: цель '+noLoadNext.join('/')+'. Продолжай до '+capNoLoad+' повторов во всех подходах, оставляя 1–2 повтора в запасе.'};
+      }
+      return {weight:currentW,sets:sets.join('/'),text:'Достигнута верхняя граница ('+capNoLoad+' повторов) при максимальном доступном весе. Следующий этап — не бесконечно наращивать повторы: опускай вес 3–4 секунды, добавь паузу 1–2 секунды в трудной точке и работай в полной амплитуде. Если упражнение всё равно лёгкое, замени его на более трудный вариант для той же мышцы.'};
+    }
     var nextRep = Math.floor((currentW*(1+avgRep/30)/nextW-1)*30);
     nextRep = Math.max(8, Math.min(12, nextRep));
     var nextSets = sets.map(function(){return nextRep;}).join('/');
@@ -863,12 +891,13 @@ function suggestNextSession(last, name){
   // Упорядочиваем цель от сильного подхода к слабому и добавляем один повтор
   // в первый из минимальных подходов. Например 12/8/8/12 -> 12/12/9/8.
   var next = sets.slice().sort(function(a,b){return b-a;}), minValue=Math.min.apply(null,next), addIndex=next.indexOf(minValue);
-  var highRepIsolation = /развед.*наклон|подъем.*сторон|подъем.*наклон/i.test(String(name||last.name||''));
   var repCap = highRepIsolation ? 20 : 12;
   if(minValue>=repCap){
     var currentW=Number(last.weight),step=weightStepFor(name||last.name),raised=equipmentSnapWeight(name||last.name,currentW+step);
     if(raised>currentW) return {weight:raised,sets:sets.map(function(){return Math.max(12,Math.min(15,Math.round(minValue*0.75)));}).join('/'),text:'Достигнут верх диапазона '+repCap+' повторений. Повышаем вес на минимальный доступный шаг и начинаем с '+Math.max(12,Math.min(15,Math.round(minValue*0.75)))+' повторений.'};
-    return {weight:currentW,sets:sets.join('/'),text:'Достигнут верх диапазона, но следующий вес недоступен с текущим набором блинов.'};
+    var repUp=sets.slice(), weakestAtCap=Math.min.apply(null,repUp), idxAtCap=repUp.indexOf(weakestAtCap), capForNoLoad=highRepIsolation?20:15;
+    if(weakestAtCap<capForNoLoad){repUp[idxAtCap]=Math.min(capForNoLoad,weakestAtCap+1);return {weight:currentW,sets:repUp.join('/'),text:'Следующий вес нельзя собрать из текущих блинов. Поэтому продолжаем прогрессию повторениями: добавь 1 повтор в самый слабый подход. Цель — '+repUp.join('/')+'; предел — '+capForNoLoad+' повторов, затем усложним темп или заменим упражнение.'};}
+    return {weight:currentW,sets:sets.join('/'),text:'Достигнут предел повторов, а следующий вес недоступен. Усложни упражнение: опускание 3–4 секунды, пауза 1–2 секунды в трудной точке, полная амплитуда. Если этого мало — замени упражнение на более трудный вариант для той же мышцы.'};
   }
   next[addIndex]=Math.min(repCap,next[addIndex]+1);
   return {weight:last.weight, sets:next.join('/'), text:'Добавь один повтор в выбранный подход: '+last.weight+' кг · '+next.join('/')+'. Остальные подходы пока оставь без изменений.'};
@@ -1584,6 +1613,7 @@ function init(){
     var td = sGet('trainingDays', {});
     var cr = sGet('creatineLog', {});
     var ml = sGet('measureLog', []);
+    var bcl = sGet('bodyCompLog', []);
     var ex = sGet('exercises', []);
     if(p && p.length) products = p;
     else products = defaultProducts();
@@ -1618,6 +1648,7 @@ function init(){
     goals.trainFat = 50; goals.trainCarbs = trainingMacros.carbs;
     sSet('goals', goals);
     measureLog = Array.isArray(ml) ? ml : [];
+    bodyCompLog = Array.isArray(bcl) ? bcl : [];
     creatineLog = cr && typeof cr === 'object' ? cr : {};
     exercises = Array.isArray(ex) ? ex : [];
     fillExerciseMuscles();
@@ -1742,6 +1773,7 @@ function render(){
   else if(activeTab==='workouts'){ renderWorkoutsTab(content, fab); }
   else if(activeTab==='products'){ renderProductsTab(content, fab); }
   else if(activeTab==='report'){ renderReportTab(content, fab); }
+  else if(activeTab==='recovery'){ renderRecoveryTab(content, fab); }
   else { activeTab='diary'; renderDiaryTab(content, fab); }
   var ss=document.getElementById('storageStatus'); if(ss){ss.textContent=_idb?_idbStatus:(_storageOk?'Локально · резерв':'Только в памяти');ss.title=_idbStatus; ss.style.color=(!_storageOk&&!_idb)?'#ffd2cc':'#e4f2e5';}
   if(!_storageOk && !_idb){ content.insertAdjacentHTML('afterbegin','<div class="card" style="border:1px solid var(--red);color:var(--red);font-size:12px;margin-bottom:10px;"><b>Внимание: постоянное сохранение недоступно.</b><br>Изменения могут исчезнуть после закрытия страницы. Сделай экспорт и проверь доступ к хранилищу браузера.</div>'); }
@@ -4068,6 +4100,21 @@ function renderWeightTab(content, fab, append){
       <div id="periodResult" style="margin-top:12px;"></div>
     </div>
     <div class="section-title">Динамика веса</div>${chart || '<div class="empty" style="padding:20px;">Добавь минимум 2 записи для графика</div>'}
+    <div class="section-title">Показатели умных весов</div>
+    <div class="card" style="margin-bottom:8px;">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Ориентировочные значения для наблюдения за тенденцией. Точность отдельных измерений может колебаться.</div>
+      <button class="btn primary" id="addBodyCompBtn" style="width:100%;">＋ Записать показатели весов</button>
+    </div>
+    <div class="card">${(function(){
+      var a=(bodyCompLog||[]).slice().sort(function(x,y){return y.date.localeCompare(x.date);});
+      if(!a.length)return '<div class="empty">Пока нет записей показателей весов</div>';
+      return a.map(function(x,i){var parts=[];function delta(k,digits,unit){var prev=null;for(var j=i+1;j<a.length;j++){if(a[j][k]!=null){prev=a[j][k];break;}}if(prev==null||x[k]==null)return '';var d=+(x[k]-prev).toFixed(digits);return ' ('+(d>0?'+':'')+d+unit+')';}
+        if(x.bodyFatPct!=null)parts.push('Жир '+x.bodyFatPct+'%'+delta('bodyFatPct',1,' п.п.'));
+        if(x.bmrKcal!=null)parts.push('Обмен '+x.bmrKcal+' ккал'+delta('bmrKcal',0,' ккал'));
+        if(x.muscleKg!=null)parts.push('Мышцы '+x.muscleKg+' кг'+delta('muscleKg',1,' кг'));
+        return '<div class="entry"><div class="name">'+fmtDateHuman(x.date)+'<div style="font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4;">'+parts.join(' · ')+'</div></div><div style="display:flex;gap:8px;align-items:center;"><button class="wdel" data-bcedit="'+x.id+'">✎</button><button class="del" data-bcdel="'+x.id+'">✕</button></div></div>';
+      }).join('');
+    })()}</div>
     <div class="section-title" id="weightLogToggle" style="cursor:pointer;user-select:none;">Записи веса ${rev.length?'('+rev.length+') · нажми, чтобы '+(window._weightLogOpen?'свернуть':'развернуть'):''}</div>
     <div class="card" id="weightLogList" style="${window._weightLogOpen?'':'display:none'}">${rev.length ? rev.map(function(w){
       var prev = byDate[w.date] ? byDate[w.date].prev : null;
@@ -4149,6 +4196,9 @@ function renderWeightTab(content, fab, append){
   var setBtn = document.getElementById('setGoalWeightBtn');
   if(setBtn) setBtn.onclick = openWeightGoalForm;
   var quickMeasureOpen=document.getElementById('quickMeasureOpen');if(quickMeasureOpen)quickMeasureOpen.onclick=function(){openMeasureForm(null);};
+  var addBC=document.getElementById('addBodyCompBtn');if(addBC)addBC.onclick=function(){openBodyCompForm(null);};
+  content.querySelectorAll('[data-bcedit]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=bodyCompLog.find(function(x){return x.id===b.dataset.bcedit;});if(row)openBodyCompForm(row);};});
+  content.querySelectorAll('[data-bcdel]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();bodyCompLog=bodyCompLog.filter(function(x){return x.id!==b.dataset.bcdel;});sSet('bodyCompLog',bodyCompLog);render();};});
   var addM = document.getElementById('addMeasureBtn');
   if(addM) addM.onclick = function(){ openMeasureForm(null); };
   var tipsM = document.getElementById('measureTipsBtn');
@@ -4556,6 +4606,45 @@ function workoutHistoryReportCard(){
   return '<div class="section-title">Статистика тренировок · 30 дней</div><div class="card">'+sessions.slice(0,10).map(function(x){return '<div class="entry"><div class="name">'+fmtDateHuman(x.date)+'<div style="font-size:11px;color:var(--muted)">'+x.exercises+' упражнений · '+x.sets+' подходов · объём '+x.volume+' кг·повт.</div>'+(x.drops.length?'<div style="font-size:11px;color:var(--amber);margin-top:3px;">Падение повторов: '+escapeHTML(x.drops.join('; '))+'</div>':'')+'</div></div>';}).join('')+'</div>';
 }
 
+/* ---------------- сон, восстановление, темп и активность ---------------- */
+function sleepLog(){return sGet('sleepLog',{});}
+function recoveryLog(){return sGet('recoveryLog',{});}
+function activityLog(){return sGet('sexActivityLog',{});}
+function sleepDuration(start,end){
+  if(!start||!end)return null;var a=start.split(':').map(Number),b=end.split(':').map(Number);
+  if(a.length!==2||b.length!==2||a.some(isNaN)||b.some(isNaN))return null;
+  var mins=(b[0]*60+b[1])-(a[0]*60+a[1]);if(mins<=0)mins+=1440;return mins;
+}
+function sleepScore(mins){if(mins==null)return null;var h=mins/60;return h>=7&&h<=9?5:(h>=6.5&&h<7||h>9&&h<=9.5?4:(h>=6&&h<6.5||h>9.5&&h<=10?3:(h>=5&&h<6||h>10&&h<=11?2:1)));}
+function recoveryAssessment(date){
+  var sl=sleepLog()[date],r=recoveryLog()[date];if(!sl||!r)return null;
+  var mins=sleepDuration(sl.bed,sl.wake),q=sleepScore(mins);if(q==null)return null;
+  var fatigue=+r.fatigue||3,soreness=+r.soreness||3;
+  var score=Math.max(1,Math.min(5,Math.round((q*0.5+(6-fatigue)*0.25+(6-soreness)*0.25)*10)/10));
+  var rounded=Math.max(1,Math.min(5,Math.round(score)));
+  return {minutes:mins,quality:q,score:rounded,fatigue:fatigue,soreness:soreness,advice:rounded>=4?'Обычная тренировка':(rounded===3?'Облегчить нагрузку':'Отдых или активное восстановление')};
+}
+function renderRecoveryTab(content,fab){
+  var date=currentDate,sl=sleepLog()[date]||{},r=recoveryLog()[date]||{},sex=!!activityLog()[date],a=recoveryAssessment(date),mins=a&&a.minutes;
+  var h='<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;"><button class="btn ghost" id="recPrev">‹</button><span>Сон и восстановление · '+fmtDateHuman(date)+'</span><button class="btn ghost" id="recNext">›</button></div><button class="btn ghost" id="recToday" style="width:100%;margin-bottom:8px;">Сегодня</button>';
+  h+='<div class="card"><b>🌙 Сон</b><div class="field"><label>Время отхода ко сну</label><input id="sleepBed" type="time" value="'+escapeHTML(sl.bed||'23:00')+'"></div><div class="field"><label>Время пробуждения</label><input id="sleepWake" type="time" value="'+escapeHTML(sl.wake||'07:00')+'"></div><div id="sleepPreview" style="font-size:13px;color:var(--muted);margin:7px 0;">'+(mins!=null?'Продолжительность: '+Math.floor(mins/60)+' ч '+mins%60+' мин · качество по длительности: '+a.quality+'/5':'Укажи оба времени')+'</div><button class="btn primary" id="saveSleep" style="width:100%;">Сохранить сон</button></div>';
+  h+='<div class="card"><b>💪 Восстановление</b><div class="field"><label>Усталость (1 — нет, 5 — сильная)</label><select id="recFatigue">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.fatigue||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><div class="field"><label>Мышечная болезненность (1 — нет, 5 — сильная)</label><select id="recSoreness">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.soreness||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><button class="btn primary" id="saveRecovery" style="width:100%;">Сохранить самочувствие</button>'+(a?'<div style="margin-top:12px;padding:10px;border-radius:10px;background:var(--soft);"><b>Качество сна: '+a.quality+'/5 · Восстановление: '+a.score+'/5</b><div style="margin-top:5px;font-size:14px;">Рекомендация: <b>'+a.advice+'</b></div><div style="font-size:11px;color:var(--muted);margin-top:4px;">Оценка ориентировочная: длительность сна + твои оценки усталости и болезненности.</div></div>':'<div style="font-size:11px;color:var(--muted);margin-top:8px;">Для оценки заполни сон и самочувствие.</div>')+'</div>';
+  h+='<div class="card"><b>❤️ Сексуальная активность</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Только отметка факта активности. На калории и тренировочные рекомендации не влияет.</div><label style="display:flex;gap:10px;align-items:center;"><input id="sexActivity" type="checkbox" '+(sex?'checked':'')+' style="width:20px;height:20px;"> Была активность в этот день</label><button class="btn ghost" id="saveSex" style="width:100%;margin-top:10px;">Сохранить отметку</button></div>';
+  h+='<div class="card"><b>⏱ Таймер темпа повторений</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Цикл: опускание → пауза внизу → подъём → пауза вверху.</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">'+[['tempoDown','Опускание, сек',3],['tempoBottom','Пауза внизу, сек',1],['tempoUp','Подъём, сек',1],['tempoTop','Пауза вверху, сек',0]].map(function(x){return '<div class="field"><label>'+x[1]+'</label><input id="'+x[0]+'" type="number" min="0" max="10" value="'+x[2]+'"></div>';}).join('')+'</div><div class="field"><label>Количество повторений</label><input id="tempoReps" type="number" min="1" max="50" value="8"></div><div id="tempoClock" style="font:700 28px ui-monospace,monospace;text-align:center;margin:10px;">Готов</div><div id="tempoPhase" style="text-align:center;color:var(--muted);font-size:13px;">Настрой длительность фаз</div><div style="display:flex;gap:8px;"><button class="btn primary" id="tempoStart" style="flex:1;">Старт</button><button class="btn ghost" id="tempoStop" style="flex:1;">Сброс</button></div></div>';
+  h+='<div class="card"><b>⚖️ Умный углеводный бюджет</b><div style="font-size:12px;color:var(--muted);margin:5px 0 8px;">До +20 г углеводов в тренировочный день. Недельная сумма калорий перераспределяется между тренировочными и днями отдыха.</div><label style="display:flex;gap:9px;align-items:center;"><input id="smartCarbToggle" type="checkbox" '+(sGet('smartCarbBudget',true)?'checked':'')+' style="width:20px;height:20px;"> Включить перераспределение</label><div style="font-size:11px;color:var(--muted);margin-top:7px;">Недельная калорийность сохраняется при наличии тренировочных и дней отдыха в неделе. Перераспределение рассчитывается по плану/факту тренировок.</div></div>';
+  content.innerHTML=h;fab.innerHTML='';
+  document.getElementById('recPrev').onclick=function(){currentDate=shiftDate(date,-1);render();};document.getElementById('recNext').onclick=function(){currentDate=shiftDate(date,1);render();};document.getElementById('recToday').onclick=function(){currentDate=todayStr();render();};
+  document.getElementById('saveSleep').onclick=function(){var bed=document.getElementById('sleepBed').value,wake=document.getElementById('sleepWake').value;if(sleepDuration(bed,wake)==null){showToast('Проверь время сна и пробуждения');return;}var x=sleepLog();x[date]={bed:bed,wake:wake};sSet('sleepLog',x);render();showToast('Сон сохранён');};
+  document.getElementById('saveRecovery').onclick=function(){var x=recoveryLog();x[date]={fatigue:+document.getElementById('recFatigue').value,soreness:+document.getElementById('recSoreness').value};sSet('recoveryLog',x);render();showToast('Самочувствие сохранено');};
+  document.getElementById('saveSex').onclick=function(){var x=activityLog();if(document.getElementById('sexActivity').checked)x[date]=true;else delete x[date];sSet('sexActivityLog',x);showToast('Отметка сохранена');};
+  document.getElementById('smartCarbToggle').onchange=function(){sSet('smartCarbBudget',this.checked);render();};
+  var tempoTimer=null,tempoIndex=0,tempoRep=1,tempoPhaseIndex=0,tempoEnd=0;var phases=[];
+  function tempoReset(){if(tempoTimer)clearInterval(tempoTimer);tempoTimer=null;tempoIndex=0;tempoRep=1;tempoPhaseIndex=0;document.getElementById('tempoClock').textContent='Готов';document.getElementById('tempoPhase').textContent='Настрой длительность фаз';}
+  document.getElementById('tempoStop').onclick=tempoReset;
+  document.getElementById('tempoStart').onclick=function(){tempoReset();var ids=['tempoDown','tempoBottom','tempoUp','tempoTop'],names=['Опускание','Пауза внизу','Подъём','Пауза вверху'];phases=ids.map(function(id,i){return {name:names[i],sec:Math.max(0,Math.min(10,+document.getElementById(id).value||0))};}).filter(function(x){return x.sec>0;});var total=Math.max(1,Math.min(50,+document.getElementById('tempoReps').value||1));if(!phases.length){showToast('Укажи хотя бы одну фазу');return;}var remaining=total;function nextPhase(){if(remaining<=0){tempoReset();document.getElementById('tempoClock').textContent='Готово';document.getElementById('tempoPhase').textContent='Все повторения завершены';if(navigator.vibrate)navigator.vibrate([150,80,150]);return;}var ph=phases[tempoPhaseIndex];tempoEnd=Date.now()+ph.sec*1000;document.getElementById('tempoPhase').textContent='Повторение '+tempoRep+'/'+total+' · '+ph.name;}
+    nextPhase();tempoTimer=setInterval(function(){var left=Math.max(0,Math.ceil((tempoEnd-Date.now())/1000));document.getElementById('tempoClock').textContent=left+' сек';if(left===0){tempoPhaseIndex++;if(tempoPhaseIndex>=phases.length){tempoPhaseIndex=0;tempoRep++;remaining--;}if(remaining<=0){tempoReset();document.getElementById('tempoClock').textContent='Готово';document.getElementById('tempoPhase').textContent='Все повторения завершены';if(navigator.vibrate)navigator.vibrate([150,80,150]);}else nextPhase();}},100);};
+}
+
 function renderReportTab(content, fab){
   fab.innerHTML = '';
   const days = [];
@@ -4806,6 +4895,7 @@ function collectAllData(){
     waterLog: waterLog,
     equipmentConfig: equipmentConfig,
     measureLog: measureLog,
+    bodyCompLog: bodyCompLog,
     creatineLog: creatineLog,
     favorites: favorites,
     trainingDays: trainingDays,
@@ -4823,7 +4913,11 @@ function collectAllData(){
     mealTemplates: [],
     shopChecked: sGet('shopChecked', {}),
     inventory: sGet('inventory', {}),
-    progressPhotos: sGet('progressPhotos', [])
+    progressPhotos: sGet('progressPhotos', []),
+    sleepLog: sGet('sleepLog', {}),
+    recoveryLog: sGet('recoveryLog', {}),
+    sexActivityLog: sGet('sexActivityLog', {}),
+    smartCarbBudget: sGet('smartCarbBudget', true)
   };
 }
 
@@ -4837,7 +4931,7 @@ async function exportData(){
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'kbju-backup-v4-' + todayStr() + '.json';
+    a.download = 'kbju-backup-v8-' + todayStr() + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -4866,12 +4960,13 @@ async function exportCSV(){
   try{
     await flushIndexedDB();
     var data=collectAllData();
-    var rows=[['Приложение','КБЖУ — дневник','Версия','39'],['Раздел','Дата','Название / параметр','Количество / вес','Ккал','Белки, г','Жиры, г','Углеводы, г','Клетчатка, г','Подходы / значение','RIR по подходам','Статус']];
+    var rows=[['Приложение','КБЖУ — дневник','Версия','9'],['Раздел','Дата','Название / параметр','Количество / вес','Ккал','Белки, г','Жиры, г','Углеводы, г','Клетчатка, г','Подходы / значение','RIR по подходам','Статус']];
     function v(x,k){return x&&x[k]!=null?x[k]:'';}
     Object.keys(data.diary||{}).sort().forEach(function(d){(data.diary[d]||[]).forEach(function(x){var m=entryMacros(x);rows.push(['Питание',d,m.name,m.grams==null?'':m.grams,round(m.kcal),round(m.protein),round(m.fat),round(m.carbs),round(m.fiber),'','','']);});});
     Object.keys(data.workouts||{}).sort().forEach(function(d){(data.workouts[d]||[]).forEach(function(x){rows.push(['Тренировка',d,v(x,'name'),v(x,'weight'),'','','','','',v(x,'sets'),Array.isArray(x.rirBySet)?x.rirBySet.join('/'):(x.rir==null?'':x.rir),(x.done?'выполнено':(x.planned?'план':''))+(x.note?' · '+x.note:'')]);});});
     (data.weightLog||[]).forEach(function(x){rows.push(['Вес',v(x,'date'),'Масса тела',v(x,'kg'),'','','','','','','','']);});
     (data.measureLog||[]).forEach(function(x){Object.keys(x||{}).forEach(function(k){if(k!=='date')rows.push(['Замеры',v(x,'date'),k,x[k],'','','','','','','','']);});});
+    (data.bodyCompLog||[]).forEach(function(x){rows.push(['Умные весы',v(x,'date'),'Жир, %',v(x,'bodyFatPct'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Основной обмен, ккал',v(x,'bmrKcal'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Мышечная масса, кг',v(x,'muscleKg'),'','','','','','','','']);});
     Object.keys(data.bike||{}).sort().forEach(function(d){var b=data.bike[d]||{};rows.push(['Велотренажёр',d,'Дистанция, км',v(b,'km'),'','','','','','','',v(b,'kcal')+' ккал']);});
     Object.keys(data.dayCompleteness||{}).sort().forEach(function(d){rows.push(['Контроль дневника',d,'День заполнен полностью',data.dayCompleteness[d]?'да':'нет','','','','','','','','']);});
     (data.products||[]).forEach(function(x){rows.push(['Справочник продуктов','',v(x,'name')||v(x,'title'),'',v(x,'kcal'),v(x,'protein'),v(x,'fat'),v(x,'carbs'),v(x,'fiber'),'','','']);});
@@ -4906,7 +5001,7 @@ function importData(ev){
     try{
       var data = JSON.parse(reader.result);
       if(!data || typeof data !== 'object' || Array.isArray(data) || (data.version!=null && (!Number.isFinite(+data.version) || +data.version>13))) throw new Error('bad backup');
-      var arrayKeys = ['products','weightLog','measureLog','favorites','exercises','mealTemplates','trainingSessions'];
+      var arrayKeys = ['products','weightLog','measureLog','bodyCompLog','favorites','exercises','mealTemplates','trainingSessions'];
       arrayKeys.forEach(function(k){ if(data[k] != null && !Array.isArray(data[k])) throw new Error('bad '+k); });
       ['diary','workouts','bike','goals','waterLog','equipmentConfig','creatineLog','trainingDays','mealPlan','shopChecked','inventory','dayCompleteness','dayTemplate','recovery','muscleVolumeTargets'].forEach(function(k){
         if(data[k] != null && (typeof data[k] !== 'object' || Array.isArray(data[k]) && !['diary','workouts','bike'].includes(k))) throw new Error('bad '+k);
@@ -4927,6 +5022,7 @@ function importData(ev){
       if(data.waterLog!=null && (typeof data.waterLog!=='object'||Array.isArray(data.waterLog)))throw new Error('bad waterLog');
       if(data.equipmentConfig!=null && (typeof data.equipmentConfig!=='object'||Array.isArray(data.equipmentConfig)))throw new Error('bad equipmentConfig');
       if(data.weightLog) data.weightLog.forEach(function(w){if(!w || !isValidISODate(w.date) || !isFinite(+w.kg) || +w.kg<=0)throw new Error('bad weight');});
+      if(data.bodyCompLog) data.bodyCompLog.forEach(function(x){if(!x||!isValidISODate(x.date))throw new Error('bad body composition date');[['bodyFatPct',3,60],['bmrKcal',500,5000],['muscleKg',10,150]].forEach(function(k){if(x[k[0]]!=null&&(!isFinite(+x[k[0]])||+x[k[0]]<k[1]||+x[k[0]]>k[2]))throw new Error('bad body composition '+k[0]);});});
       if(data.diary) Object.keys(data.diary).forEach(function(d){(data.diary[d]||[]).forEach(function(e){
         if(!e || typeof e!=='object' || Array.isArray(e))throw new Error('bad diary row');
         ['grams','kcal','protein','fat','carbs','fiber'].forEach(function(k){if(e[k]!=null && (!isFinite(+e[k]) || +e[k]<0))throw new Error('bad diary macro');});
@@ -4957,7 +5053,7 @@ function importData(ev){
       if(_storageOk){ for(var si=0;si<localStorage.length;si++){ var sk=localStorage.key(si); storageBackup[sk]=localStorage.getItem(sk); } }
       var oldIdbCache=Object.assign({},_idbCache);
       var oldMemStore=Object.assign({},_memStore);
-      var oldState = {products:products,goals:goals,weightLog:weightLog,waterLog:waterLog,equipmentConfig:equipmentConfig,measureLog:measureLog,creatineLog:creatineLog,favorites:favorites,trainingDays:trainingDays,exercises:exercises,dayTemplate:dayTemplate,diaryCache:diaryCache,workoutCache:workoutCache,bikeCache:bikeCache,hasMealPlan:(typeof mealPlan!=='undefined'),mealPlan:(typeof mealPlan!=='undefined'?mealPlan:null),mealTemplates:[],progressPhotos:sGet('progressPhotos',[]),hasShopChecked:(typeof shopChecked!=='undefined'),shopChecked:(typeof shopChecked!=='undefined'?shopChecked:null),hasInventory:(typeof inventory!=='undefined'),inventory:(typeof inventory!=='undefined'?inventory:null)};
+      var oldState = {products:products,goals:goals,weightLog:weightLog,bodyCompLog:bodyCompLog,waterLog:waterLog,equipmentConfig:equipmentConfig,measureLog:measureLog,creatineLog:creatineLog,favorites:favorites,trainingDays:trainingDays,exercises:exercises,dayTemplate:dayTemplate,diaryCache:diaryCache,workoutCache:workoutCache,bikeCache:bikeCache,hasMealPlan:(typeof mealPlan!=='undefined'),mealPlan:(typeof mealPlan!=='undefined'?mealPlan:null),mealTemplates:[],progressPhotos:sGet('progressPhotos',[]),hasShopChecked:(typeof shopChecked!=='undefined'),shopChecked:(typeof shopChecked!=='undefined'?shopChecked:null),hasInventory:(typeof inventory!=='undefined'),inventory:(typeof inventory!=='undefined'?inventory:null)};
       try{
         // Удаляем старые датированные записи из всех хранилищ, включая IDB-only режим.
         var dynamicKeyMap={};
@@ -4969,17 +5065,19 @@ function importData(ev){
         if(data.goals) goals=data.goals;
         if(data.weightLog) weightLog=data.weightLog;if(data.waterLog){waterLog=data.waterLog;sSet('waterLog',waterLog);}if(data.equipmentConfig){equipmentConfig=normalizeEquipment(data.equipmentConfig);sSet('equipmentConfig',equipmentConfig);}
         if(data.measureLog) measureLog=data.measureLog;
+        if(data.bodyCompLog) bodyCompLog=data.bodyCompLog;
         if(data.creatineLog) creatineLog=data.creatineLog;
         if(data.favorites) favorites=data.favorites;
         if(data.trainingDays) trainingDays=data.trainingDays;
         if(data.exercises) exercises=data.exercises;
         if(data.dayTemplate){dayTemplate=data.dayTemplate;sSet('dayTemplate',dayTemplate);}
-        [['products',products],['goals',goals],['weightLog',weightLog],['waterLog',waterLog],['equipmentConfig',equipmentConfig],['measureLog',measureLog],['creatineLog',creatineLog],['favorites',favorites],['trainingDays',trainingDays],['exercises',exercises]].forEach(function(x){ if(data[x[0]]!=null) sSet(x[0],x[1]); });
+        [['products',products],['goals',goals],['weightLog',weightLog],['bodyCompLog',bodyCompLog],['waterLog',waterLog],['equipmentConfig',equipmentConfig],['measureLog',measureLog],['creatineLog',creatineLog],['favorites',favorites],['trainingDays',trainingDays],['exercises',exercises]].forEach(function(x){ if(data[x[0]]!=null) sSet(x[0],x[1]); });
         if(data.progressPhotos){sSet('progressPhotos',data.progressPhotos);}
         if(data.dayCompleteness){sSet('dayCompleteness',data.dayCompleteness);}
         if(data.muscleVolumeTargets){sSet('muscleVolumeTargets',data.muscleVolumeTargets);}
         if(data.planCustom){Object.keys(data.planCustom).forEach(function(d){if(isValidISODate(d)&&data.planCustom[d])sSet('planCustom:'+d,1);});}
         if(data.recovery){Object.keys(data.recovery).forEach(function(d){if(isValidISODate(d))sSet('recovery:'+d,data.recovery[d]);});}
+        ['sleepLog','recoveryLog','sexActivityLog','smartCarbBudget'].forEach(function(k){if(data[k]!=null)sSet(k,data[k]);});
       if(data.mealPlan){mealPlan=data.mealPlan;sSet('mealPlan',mealPlan);} if(Array.isArray(data.mealTemplates)){mealTemplates=data.mealTemplates;sSet('mealTemplates',mealTemplates);}
         if(data.shopChecked){shopChecked=data.shopChecked;sSet('shopChecked',shopChecked);}
         if(data.inventory){inventory=data.inventory;sSet('inventory',inventory);}
@@ -4988,7 +5086,7 @@ function importData(ev){
         if(Array.isArray(data.trainingSessions)){var existingSessions=trainingJournalList();var incomingSessions=data.trainingSessions;var byId={};existingSessions.forEach(function(x){byId[String(x.id)]=x;});incomingSessions.forEach(function(x){byId[String(x.id||uid())]=x;});var mergedSessions=Object.keys(byId).map(function(k){return byId[k];}).sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''))||(+a.started||0)-(+b.started||0);}).slice(-300);sSet('trainingSessions',mergedSessions); }
         if(data.bike){ bikeCache={}; Object.keys(data.bike).forEach(function(d){var b=data.bike[d];if(b&&b.km>0){bikeCache[d]={km:+b.km,kcal:bikeKcalFromKm(+b.km)};sSet('bike:'+d,bikeCache[d]);}}); }
       }catch(writeErr){
-        products=oldState.products;goals=oldState.goals;weightLog=oldState.weightLog;waterLog=oldState.waterLog;equipmentConfig=oldState.equipmentConfig;measureLog=oldState.measureLog;creatineLog=oldState.creatineLog;favorites=oldState.favorites;trainingDays=oldState.trainingDays;exercises=oldState.exercises;dayTemplate=oldState.dayTemplate;diaryCache=oldState.diaryCache;workoutCache=oldState.workoutCache;bikeCache=oldState.bikeCache;
+        products=oldState.products;goals=oldState.goals;weightLog=oldState.weightLog;bodyCompLog=oldState.bodyCompLog;waterLog=oldState.waterLog;equipmentConfig=oldState.equipmentConfig;measureLog=oldState.measureLog;creatineLog=oldState.creatineLog;favorites=oldState.favorites;trainingDays=oldState.trainingDays;exercises=oldState.exercises;dayTemplate=oldState.dayTemplate;diaryCache=oldState.diaryCache;workoutCache=oldState.workoutCache;bikeCache=oldState.bikeCache;
         sSet('progressPhotos',oldState.progressPhotos||[]);
         if(oldState.hasMealPlan)mealPlan=oldState.mealPlan;else if(typeof mealPlan!=='undefined')delete window.mealPlan;mealTemplates=oldState.mealTemplates||[];if(oldState.hasShopChecked)shopChecked=oldState.shopChecked;else if(typeof shopChecked!=='undefined')delete window.shopChecked;if(oldState.hasInventory)inventory=oldState.inventory;else if(typeof inventory!=='undefined')delete window.inventory;
         _memStore=Object.assign({},oldMemStore);
@@ -5674,6 +5772,25 @@ function openMeasureTips(){
     </div>`;
   document.getElementById('cancelBtn').onclick = closeModal;
   document.getElementById('ov').onclick = function(e){ if(e.target.id==='ov') closeModal(); };
+}
+
+function openBodyCompForm(existing){
+  var root=document.getElementById('modalRoot'),d0=existing?existing.date:todayStr();
+  root.innerHTML='<div class="overlay" id="ov"><div class="sheet"><h2>Показатели умных весов</h2><div class="field"><label>Дата измерения</label><input id="bcDate" type="date" value="'+d0+'"></div><div class="field"><label>Жир, %</label><input id="bcFat" type="number" min="3" max="60" step="0.1" inputmode="decimal" placeholder="20.7" value="'+(existing&&existing.bodyFatPct!=null?existing.bodyFatPct:'')+'"></div><div class="field"><label>Основной обмен, ккал/сутки</label><input id="bcBmr" type="number" min="500" max="5000" step="1" inputmode="numeric" placeholder="1650" value="'+(existing&&existing.bmrKcal!=null?existing.bmrKcal:'')+'"></div><div class="field"><label>Мышечная масса, кг</label><input id="bcMuscle" type="number" min="10" max="150" step="0.1" inputmode="decimal" placeholder="55.0" value="'+(existing&&existing.muscleKg!=null?existing.muscleKg:'')+'"></div><div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Вноси данные с весов как есть. Они нужны для динамики, а не для точного определения состава тела.</div><div class="sheet-actions"><button class="btn ghost" id="cancelBtn">Отмена</button><button class="btn primary" id="saveBtn">Сохранить</button></div></div></div>';
+  document.getElementById('cancelBtn').onclick=closeModal;document.getElementById('ov').onclick=function(e){if(e.target.id==='ov')closeModal();};
+  document.getElementById('saveBtn').onclick=function(){
+    var date=document.getElementById('bcDate').value;
+    function val(id){var v=numInput(document.getElementById(id).value);return isFinite(v)?v:null;}
+    var fat=val('bcFat'),bmr=val('bcBmr'),muscle=val('bcMuscle');
+    if(!isValidISODate(date)){showToast('Укажи корректную дату');return;}
+    if(fat==null&&bmr==null&&muscle==null){showToast('Введи хотя бы один показатель');return;}
+    if(fat!=null&&(fat<3||fat>60)){showToast('Процент жира: допустимо 3–60');return;}
+    if(bmr!=null&&(bmr<500||bmr>5000)){showToast('Основной обмен: допустимо 500–5000 ккал');return;}
+    if(muscle!=null&&(muscle<10||muscle>150)){showToast('Мышечная масса: допустимо 10–150 кг');return;}
+    bodyCompLog=bodyCompLog.filter(function(x){return x.date!==date;});
+    bodyCompLog.push({id:uid(),date:date,bodyFatPct:fat,bmrKcal:bmr,muscleKg:muscle});
+    bodyCompLog.sort(function(a,b){return a.date.localeCompare(b.date);});sSet('bodyCompLog',bodyCompLog);closeModal();render();
+  };
 }
 
 function openMeasureForm(existing){

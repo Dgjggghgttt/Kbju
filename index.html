@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, ">
-<title>КБЖУ — дневник v9</title>
+<title>КБЖУ — дневник v11</title>
 <meta name="theme-color" content="#3c6e47">
 <meta name="application-name" content="КБЖУ — дневник">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="КБЖУ v9">
-<meta name="application-version" content="9">
+<meta name="apple-mobile-web-app-title" content="КБЖУ v11">
+<meta name="application-version" content="11">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 9">
+  <div class="app-build-tag" aria-label="Версия приложения 11">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 9</span>
+    <span class="app-build-version">ВЕРСИЯ 11</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -798,109 +798,71 @@ function adaptiveLoadWeight(name,currentW,avgReps,targetReps){
 function minRirPlaceholder(last){var a=Array.isArray(last.rirBySet)?last.rirBySet.filter(function(x){return x!=null&&isFinite(+x);}).map(Number):[];if(!a.length&&last.rir!=null)a=[+last.rir];return a.length?Math.min.apply(null,a):99;}
 function suggestNextSession(last, name){
   if(!last) return null;
-  var bw = isBodyweightName(name || last.name);
-  if(last.weight == null && !bw) return null;
-  var sets = parseSetArray(last.sets);
-  // Подтягивания прогрессируют отдельно: не блокируем прибавку из-за
-  // общей усталости других мышечных групп и не возвращаем стартовые 3/3/3.
-  if(bw && sets.length){
-    if(minRirPlaceholder(last) <= 0) return {weight:last.weight,sets:sets.join('/'),text:'Был отказной подход — повтори тот же результат.'};
-    var pullNext=sets.slice(), weakest=Math.min.apply(null,pullNext), pi=pullNext.indexOf(weakest);
-    pullNext[pi]=Math.min(15,pullNext[pi]+1);
-    return {weight:last.weight,sets:pullNext.join('/'),text:'Добавь один повтор в самый слабый подход при текущем количестве подходов: '+pullNext.join('/')+'.'};
-  }
+  var exerciseName=name||last.name||'',bw=isBodyweightName(exerciseName);
+  if(last.weight==null&&!bw)return null;
+  var sets=parseSetArray(last.sets);
+  if(!sets.length)return {weight:last.weight,sets:bw?'1/1/1':'8/8/8',text:'Начни с контролируемых подходов и оставляй 2–3 повтора в запасе.'};
   var fatigue=recentTrainingFatigue();
-  if(fatigue.high && sets.length>2){return {weight:last.weight,sets:sets.slice(0,-1).join('/'),text:'Автоконтроль объёма: высокая нагрузка за 7 дней ('+fatigue.sessions+' тренировок, '+fatigue.sets+' подходов). Временно убери один подход и не повышай вес.'};}
-  if(!sets.length) return {weight:last.weight, sets:bw?'1/1/1':'8/8/8', text:'Начни с контролируемых подходов и оставляй 2–3 повтора в запасе.'};
-
-  var rir = Array.isArray(last.rirBySet) && last.rirBySet.length
-    ? last.rirBySet.map(function(x){return x==null?null:Number(x);})
-    : (last.rir != null ? sets.map(function(){return Number(last.rir);}) : []);
-  var validRir = rir.filter(function(x){return x!=null && isFinite(x);});
-  var minRir = validRir.length ? Math.min.apply(null,validRir) : null;
-  var minRep = Math.min.apply(null,sets);
-  var maxRep = Math.max.apply(null,sets);
-  var avgRep = sets.reduce(function(a,b){return a+b;},0)/sets.length;
-  var highRepIsolation = /развед.*наклон|подъем.*сторон|подъем.*наклон/i.test(String(name||last.name||''));
-  // Если большинство подходов ниже нижней границы, снижаем вес,
-  // даже если подходы были близки к отказу.
-  if(!bw && avgRep < 8 && sets.filter(function(x){return x<8;}).length >= Math.ceil(sets.length/2)){
-    var currentLow=Number(last.weight), lowerW=adaptiveLoadWeight(name||last.name,currentLow,avgRep,10);
-    if(lowerW>=currentLow) lowerW=equipmentSnapWeight(name||last.name,currentLow-weightStepFor(name||last.name));
-    if(!(lowerW>0) || lowerW>=currentLow) lowerW=Math.max(0,Math.round((currentLow*0.9)*100)/100);
-    return {weight:lowerW,sets:sets.map(function(){return 10;}).join('/'),text:'Повторов оказалось меньше 8 в большинстве подходов. Снизь вес примерно до '+lowerW+' кг и вернись к 10 повторам.'};
+  // Разгрузка: при нескольких отказных/почти отказных подходах за неделю
+  // снижаем объём примерно на треть и интенсивность примерно на 10%.
+  if(fatigue.high){
+    var reduced=sets.slice(0,Math.max(1,Math.ceil(sets.length*0.67)));
+    var deloadWeight=last.weight;
+    if(!bw){var candidate=equipmentSnapWeight(exerciseName,Number(last.weight)*0.90);if(candidate>0&&candidate<Number(last.weight))deloadWeight=candidate;}
+    var deloadReps=reduced.slice();
+    if(bw||deloadWeight===last.weight){deloadReps=deloadReps.map(function(x){return Math.max(1,Math.floor(x*0.8));});}
+    return {weight:deloadWeight,sets:deloadReps.join('/'),text:'Автоматическая разгрузка: за последние 7 дней накопилось много отказных/почти отказных подходов ('+fatigue.near+' почти до отказа, '+fatigue.failures+' отказных). Временно уменьшаем число подходов примерно на треть и снижаем вес примерно на 10%'+(deloadWeight===last.weight?' (если блины не позволяют снизить вес — уменьшаем повторы на 20%)': '')+'. После разгрузки возвращаемся к рабочей нагрузке постепенно.'};
   }
-  // Если хотя бы один подход был почти до отказа — не повышаем нагрузку.
-  if(minRir != null && minRir <= 1){
-    return {weight:last.weight, sets:sets.join('/'), text:(minRir===0?'Был отказной подход. ':'В одном из подходов оставался 0–1 повтор в запасе. ')+'Повтори тот же вес и повторы, без повышения нагрузки.'};
-  }
+  var rir=Array.isArray(last.rirBySet)&&last.rirBySet.length?last.rirBySet.map(function(x){return x==null?null:Number(x);}):(last.rir!=null?sets.map(function(){return Number(last.rir);}):[]);
+  var validRir=rir.filter(function(x){return x!=null&&isFinite(x);});
+  var minRir=validRir.length?Math.min.apply(null,validRir):null;
+  var maxRir=validRir.length?Math.max.apply(null,validRir):null;
+  var minRep=Math.min.apply(null,sets),maxRep=Math.max.apply(null,sets),avgRep=sets.reduce(function(a,b){return a+b;},0)/sets.length;
+  var highRepIsolation=/развед.*наклон|подъем.*сторон|подъем.*наклон/i.test(exerciseName);
+  // Подтягивания: прогрессируем повторениями, если нет явного отказа.
   if(bw){
-    if(minRir != null && minRir <= 2) return {weight:last.weight,sets:sets.join('/'),text:'Подтягивания или другое упражнение с собственным весом дались тяжело (RIR 0–2). Повтори тот же объём; не добавляй повторы через силу.'};
-    var bodyNext = sets.slice().sort(function(a,b){return b-a;});
-    // Сначала выравниваем результат по убыванию: сильные подходы идут первыми,
-    // дополнительный повтор добавляется в самый слабый (последний) подход.
-    // При равных значениях +1 получает первый подход.
-    var addIndex = bodyNext.length-1;
-    for(var bi=0;bi<bodyNext.length-1;bi++){if(bodyNext[bi]===bodyNext[addIndex]){addIndex=bi;break;}}
-    bodyNext[addIndex] = Math.min(15, bodyNext[addIndex] + 1);
-    return {weight:last.weight, sets:bodyNext.join('/'), text:'Добавь один повтор по распределению нагрузки: '+bodyNext.join('/')+'. Когда все подходы станут ровными и техника сохранится, добавляй следующий повтор.'};
+    var pull=sets.slice(),weak=Math.min.apply(null,pull),pi=pull.indexOf(weak);
+    if(minRir===0)return {weight:last.weight,sets:pull.join('/'),text:'Был полный отказ во всех доступных данных. Не форсируем прибавку: повтори результат с чистой техникой; это единственный случай без повышения цели.'};
+    pull[pi]=Math.min(15,weak+1);
+    return {weight:last.weight,sets:pull.join('/'),text:'Прогрессия повторениями: добавь 1 повтор в самый слабый подход. Цель '+pull.join('/')+'.'};
   }
-
-  // Сильный разброс с экстремально высокими повторами означает, что вес слишком лёгкий
-  // для первых подходов. Не добавляем ещё один повтор в слабый последний подход.
-  if(!bw && maxRep>=20 && maxRep>=minRep*2){
-    var currentOut=Number(last.weight), cappedBest=Math.min(maxRep,25);
-    var outWeight=adaptiveLoadWeight(name||last.name,currentOut,cappedBest,10);
-    outWeight=Math.min(outWeight,currentOut*1.15);
-    outWeight=equipmentSnapWeight(name||last.name,outWeight);
-    if(outWeight<=currentOut)outWeight=equipmentSnapWeight(name||last.name,currentOut+weightStepFor(name||last.name));
-    if(outWeight>currentOut){
-      var outSets=sets.map(function(){return highRepIsolation?10:8;}).join('/');
-      return {weight:outWeight,sets:outSets,text:'Слишком большой разброс: '+sets.join('/')+' повторов. Повышаем вес до ближайшего доступного шага (не более чем примерно на 15%) и начинаем с '+(highRepIsolation?10:8)+' повторов в каждом подходе. Дальше оцениваем каждый подход отдельно и корректируем вес по фактическому результату.'};
+  // Если результат ниже 8 повторов в большинстве подходов — сначала корректируем вес вниз.
+  if(avgRep<8&&sets.filter(function(x){return x<8;}).length>=Math.ceil(sets.length/2)){
+    var lower=equipmentSnapWeight(exerciseName,Number(last.weight)*0.90);
+    if(!(lower>0)||lower>=Number(last.weight))lower=Math.round(Number(last.weight)*0.9*100)/100;
+    return {weight:lower,sets:sets.map(function(){return 10;}).join('/'),text:'Большинство подходов ниже 8 повторов. Корректируем нагрузку вниз примерно на 10% и возвращаемся к 10 повторениям.'};
+  }
+  // При RIR 0–1 не форсируем прибавку в уже предельном подходе.
+  // Если хотя бы один подход имеет запас >=2, переносим туда +1 повтор.
+  if(minRir!=null&&minRir<=1){
+    var rirIndex=-1,bestRir=-Infinity;
+    for(var ri=0;ri<sets.length;ri++){var rv=rir[ri];if(rv!=null&&rv>bestRir&&rv>=2){bestRir=rv;rirIndex=ri;}}
+    if(rirIndex>=0){var rirNext=sets.slice();rirNext[rirIndex]++;return {weight:last.weight,sets:rirNext.join('/'),text:'Один из подходов был почти до отказа, поэтому вес не повышаем. Прогрессируем безопаснее: добавь 1 повтор в подход, где запас был не менее 2 повторов. Цель '+rirNext.join('/')+'.'};}
+    return {weight:last.weight,sets:sets.join('/'),text:'Все подходы выполнены почти до отказа или до отказа. Не повышаем нагрузку через силу: повтори результат с более чистой техникой. Если такое повторяется, приложение включит разгрузку по недельной усталости.'};
+  }
+  // При достижении 12+ повторов повышаем вес только на >=10%.
+  if(minRep>=12||(avgRep>=13&&minRep>=10)){
+    var current=Number(last.weight),nextW=equipmentNextWeight10(exerciseName,current);
+    if(nextW!=null){
+      var nextRep=Math.floor((current*(1+avgRep/30)/nextW-1)*30);
+      nextRep=Math.max(8,Math.min(12,nextRep));
+      return {weight:nextW,sets:sets.map(function(){return nextRep;}).join('/'),text:'Достигнут верх рабочего диапазона. Повышаем вес минимум на 10%: '+current+' → '+nextW+' кг. Начни с '+nextRep+' повторений в подходе.'};
     }
+    var cap=highRepIsolation?20:15,repNext=addOneRepToWeakest(sets,cap);
+    if(repNext)return {weight:current,sets:repNext.join('/'),text:'В инвентаре нет веса, который был бы минимум на 10% тяжелее. Поэтому без символической прибавки: сохраняем '+current+' кг и добавляем 1 повтор в самый слабый подход. Цель '+repNext.join('/')+'.'};
+    return {weight:current,sets:sets.join('/'),text:'Достигнут предел повторений, а доступного увеличения веса минимум на 10% нет. Следующий шаг — усложнить темп (опускание 3–4 секунды, пауза 1–2 секунды) или заменить упражнение на более трудный вариант для той же мышцы.'};
   }
-
-  // Адаптивное повышение: учитываем не только достижение 12 повторов,
-  // но и насколько сильно пользователь превысил диапазон.
-  if((minRep >= 12 || (avgRep >= 13 && minRep >= 10)) && (minRir == null || minRir >= 2)){
-    var currentW = Number(last.weight);
-    var nextW = adaptiveLoadWeight(name||last.name,currentW,avgRep,10);
-    if(nextW>currentW*1.1) nextW=currentW; // скачок >10% не назначаем: идём минимальным шагом по блинам
-    if(nextW<=currentW){
-      var minStep=weightStepFor(name||last.name);
-      nextW=equipmentSnapWeight(name||last.name,currentW+minStep);
-    }
-    if(nextW<=currentW){
-      // Нет доступного увеличения веса: продолжаем двойную прогрессию
-      // до верхней границы, затем усложняем темп/вариант упражнения.
-      var capNoLoad = highRepIsolation ? 20 : 15;
-      var noLoadNext = sets.slice(), weakestNoLoad = Math.min.apply(null,noLoadNext);
-      if(weakestNoLoad < capNoLoad){
-        var idxNoLoad = noLoadNext.indexOf(weakestNoLoad);
-        noLoadNext[idxNoLoad] = Math.min(capNoLoad, noLoadNext[idxNoLoad]+1);
-        return {weight:currentW,sets:noLoadNext.join('/'),text:'Следующий вес недоступен с текущим инвентарём. Сохраняем '+currentW+' кг и добавляем повтор в самый слабый подход: цель '+noLoadNext.join('/')+'. Продолжай до '+capNoLoad+' повторов во всех подходах, оставляя 1–2 повтора в запасе.'};
-      }
-      return {weight:currentW,sets:sets.join('/'),text:'Достигнута верхняя граница ('+capNoLoad+' повторов) при максимальном доступном весе. Следующий этап — не бесконечно наращивать повторы: опускай вес 3–4 секунды, добавь паузу 1–2 секунды в трудной точке и работай в полной амплитуде. Если упражнение всё равно лёгкое, замени его на более трудный вариант для той же мышцы.'};
-    }
-    var nextRep = Math.floor((currentW*(1+avgRep/30)/nextW-1)*30);
-    nextRep = Math.max(8, Math.min(12, nextRep));
-    var nextSets = sets.map(function(){return nextRep;}).join('/');
-    return {weight:nextW, sets:nextSets, text:'Средний результат '+avgRep.toFixed(1)+' повторов выше целевого диапазона. Повышаем вес адаптивно до '+nextW+' кг и начинаем примерно с '+nextRep+' повторов в подходе.'};
+  // Большой разброс и очень высокие повторы: также соблюдаем порог +10%.
+  if(maxRep>=20&&maxRep>=minRep*2){
+    var outNext=equipmentNextWeight10(exerciseName,Number(last.weight));
+    if(outNext!=null)return {weight:outNext,sets:sets.map(function(){return highRepIsolation?10:8;}).join('/'),text:'Слишком большой разброс повторений. Повышаем вес минимум на 10% до '+outNext+' кг и начинаем с более ровных подходов.'};
   }
-
-  // Упорядочиваем цель от сильного подхода к слабому и добавляем один повтор
-  // в первый из минимальных подходов. Например 12/8/8/12 -> 12/12/9/8.
-  var next = sets.slice().sort(function(a,b){return b-a;}), minValue=Math.min.apply(null,next), addIndex=next.indexOf(minValue);
-  var repCap = highRepIsolation ? 20 : 12;
-  if(minValue>=repCap){
-    var currentW=Number(last.weight),step=weightStepFor(name||last.name),raised=equipmentSnapWeight(name||last.name,currentW+step);
-    if(raised>currentW) return {weight:raised,sets:sets.map(function(){return Math.max(12,Math.min(15,Math.round(minValue*0.75)));}).join('/'),text:'Достигнут верх диапазона '+repCap+' повторений. Повышаем вес на минимальный доступный шаг и начинаем с '+Math.max(12,Math.min(15,Math.round(minValue*0.75)))+' повторений.'};
-    var repUp=sets.slice(), weakestAtCap=Math.min.apply(null,repUp), idxAtCap=repUp.indexOf(weakestAtCap), capForNoLoad=highRepIsolation?20:15;
-    if(weakestAtCap<capForNoLoad){repUp[idxAtCap]=Math.min(capForNoLoad,weakestAtCap+1);return {weight:currentW,sets:repUp.join('/'),text:'Следующий вес нельзя собрать из текущих блинов. Поэтому продолжаем прогрессию повторениями: добавь 1 повтор в самый слабый подход. Цель — '+repUp.join('/')+'; предел — '+capForNoLoad+' повторов, затем усложним темп или заменим упражнение.'};}
-    return {weight:currentW,sets:sets.join('/'),text:'Достигнут предел повторов, а следующий вес недоступен. Усложни упражнение: опускание 3–4 секунды, пауза 1–2 секунды в трудной точке, полная амплитуда. Если этого мало — замени упражнение на более трудный вариант для той же мышцы.'};
-  }
-  next[addIndex]=Math.min(repCap,next[addIndex]+1);
-  return {weight:last.weight, sets:next.join('/'), text:'Добавь один повтор в выбранный подход: '+last.weight+' кг · '+next.join('/')+'. Остальные подходы пока оставь без изменений.'};
+  // Обычная двойная прогрессия: если вес не пора менять, обязательно добавляем повтор.
+  var repCap=highRepIsolation?20:12,progress=addOneRepToWeakest(sets,repCap);
+  if(progress)return {weight:last.weight,sets:progress.join('/'),text:'Вес пока не повышаем: продолжаем прогрессию повторениями. Добавь 1 повтор в самый слабый подход. Цель '+progress.join('/')+'.'};
+  var finalWeight=equipmentNextWeight10(exerciseName,Number(last.weight));
+  if(finalWeight!=null)return {weight:finalWeight,sets:sets.map(function(){return 8;}).join('/'),text:'Достигнут предел повторений. Повышаем вес минимум на 10% до '+finalWeight+' кг и начинаем с 8 повторений.'};
+  return {weight:last.weight,sets:sets.join('/'),text:'Достигнут предел повторений, а веса минимум на 10% больше пока нет. Усложни темп или вариант упражнения; приложение не будет назначать прибавку меньше 10%.'};
 }
 
 function exerciseMatchKey(name){
@@ -1773,7 +1735,6 @@ function render(){
   else if(activeTab==='workouts'){ renderWorkoutsTab(content, fab); }
   else if(activeTab==='products'){ renderProductsTab(content, fab); }
   else if(activeTab==='report'){ renderReportTab(content, fab); }
-  else if(activeTab==='recovery'){ renderRecoveryTab(content, fab); }
   else { activeTab='diary'; renderDiaryTab(content, fab); }
   var ss=document.getElementById('storageStatus'); if(ss){ss.textContent=_idb?_idbStatus:(_storageOk?'Локально · резерв':'Только в памяти');ss.title=_idbStatus; ss.style.color=(!_storageOk&&!_idb)?'#ffd2cc':'#e4f2e5';}
   if(!_storageOk && !_idb){ content.insertAdjacentHTML('afterbegin','<div class="card" style="border:1px solid var(--red);color:var(--red);font-size:12px;margin-bottom:10px;"><b>Внимание: постоянное сохранение недоступно.</b><br>Изменения могут исчезнуть после закрытия страницы. Сделай экспорт и проверь доступ к хранилищу браузера.</div>'); }
@@ -3421,12 +3382,61 @@ function renderTrainingHistoryBlock(){
     return '<details class="card" style="margin-bottom:7px;padding:10px 12px;"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px;align-items:center;"><b>'+escapeHTML(fmtDateHuman(date))+'</b><span style="font-size:12px;color:var(--muted);">'+(cancelled?'Отменена':count+' подходов'+(started&&ended?' · длительность '+formatWorkoutDuration((ended-started)/1000):' · время не записано'))+'　⌄</span></summary>'+details+actions+'</details>';
   }).join('');
 }
+function tempoPresetForExercise(name){
+  var n=(name||'').toLowerCase();
+  if(/жим|press|отжим/.test(n)) return {down:3,bottom:0,up:1,top:0,label:'Базовые жимы'};
+  if(/подтяг|тяга|греб|row/.test(n)) return {down:2,bottom:0,up:1,top:0,label:'Тяговые упражнения'};
+  if(/развед|подъем.*сторон|подъём.*сторон|махи|сгиб|молот|разгиб|бицепс|трицепс/.test(n)) return {down:2,bottom:0,up:1,top:1,label:'Изоляция'};
+  return {down:2,bottom:0,up:1,top:0,label:'Универсальный'};
+}
+function tempoTimerCardHTML(rows){
+  var opts=(rows||[]).map(function(w,i){return '<option value="'+i+'">'+escapeHTML(w.name||'Упражнение')+'</option>';}).join('');
+  return '<div class="card"><b>⏱ Темп повторений</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Рекомендуемый темп подбирается по типу упражнения. Можно изменить вручную.</div>'+
+    '<div class="field"><label>Упражнение</label><select id="tempoExercise">'+opts+'</select></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">'+[['tempoDown','Опускание, сек',2],['tempoBottom','Пауза внизу, сек',0],['tempoUp','Подъём, сек',1],['tempoTop','Пауза вверху, сек',0]].map(function(x){return '<div class="field"><label>'+x[1]+'</label><input id="'+x[0]+'" type="number" min="0" max="10" value="'+x[2]+'"></div>';}).join('')+'</div>'+
+    '<div class="field"><label>Количество повторений</label><input id="tempoReps" type="number" min="1" max="50" value="8"></div>'+
+    '<div class="field"><label>Звуковое сопровождение</label><select id="tempoSound"><option value="off">Без звука</option><option value="phase">Разные сигналы фаз</option><option value="metronome">Метроном</option></select></div>'+
+    '<div id="tempoPresetNote" style="font-size:11px;color:var(--muted);margin:4px 0 8px;">Стартовый ориентир: 2–0–1–0</div>'+
+    '<div id="tempoClock" style="font:700 28px ui-monospace,monospace;text-align:center;margin:10px;">Готов</div><div id="tempoPhase" style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:8px;">Настрой длительность фаз</div><div style="display:flex;gap:8px;"><button class="btn primary" id="tempoStart" style="flex:1;">Старт</button><button class="btn ghost" id="tempoStop" style="flex:1;">Сброс</button></div></div>';
+}
+function bindTempoTimer(rows){
+  var ids=['tempoDown','tempoBottom','tempoUp','tempoTop'];
+  var names=['Опускание','Пауза внизу','Подъём','Пауза вверху'];
+  var timer=null,phaseIndex=0,rep=1,total=8,endAt=0,phases=[],audio=null,metroAt=0;
+  var exercise=document.getElementById('tempoExercise');
+  function preset(){var ix=exercise?+exercise.value:0;return tempoPresetForExercise((rows[ix]||{}).name||'');}
+  function applyPreset(){var p=preset();ids.forEach(function(id,i){var el=document.getElementById(id);if(el)el.value=[p.down,p.bottom,p.up,p.top][i];});var note=document.getElementById('tempoPresetNote');if(note)note.textContent='Ориентир: '+p.down+'–'+p.bottom+'–'+p.up+'–'+p.top+' · '+p.label;}
+  function tone(freq,duration){try{var C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==='suspended')audio.resume();var o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.12,audio.currentTime+.01);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+duration);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+duration+.02);}catch(e){}}
+  function soundPhase(i){var mode=document.getElementById('tempoSound').value;if(mode==='off')return;if(mode==='metronome'){tone(660,.07);metroAt=Date.now()+1000;return;}tone(i===0?440:(i===2?880:620),.11);}
+  function reset(){if(timer)clearInterval(timer);timer=null;phaseIndex=0;rep=1;var c=document.getElementById('tempoClock'),ph=document.getElementById('tempoPhase');if(c)c.textContent='Готов';if(ph)ph.textContent='Настрой длительность фаз';}
+  if(exercise){exercise.onchange=applyPreset;applyPreset();}
+  var soundSelect=document.getElementById('tempoSound');if(soundSelect){soundSelect.value=sGet('tempoSoundMode','off');soundSelect.onchange=function(){sSet('tempoSoundMode',this.value);};}
+  document.getElementById('tempoStop').onclick=reset;
+  document.getElementById('tempoStart').onclick=function(){reset();phases=ids.map(function(id,i){return {name:names[i],sec:Math.max(0,Math.min(10,+document.getElementById(id).value||0)),idx:i};}).filter(function(x){return x.sec>0;});total=Math.max(1,Math.min(50,+document.getElementById('tempoReps').value||1));if(!phases.length){showToast('Укажи хотя бы одну фазу');return;}phaseIndex=0;rep=1;
+    function next(){var ph=phases[phaseIndex];endAt=Date.now()+ph.sec*1000;var label=document.getElementById('tempoPhase');if(label)label.textContent='Повторение '+rep+'/'+total+' · '+ph.name;soundPhase(ph.idx);}
+    next();timer=setInterval(function(){var now=Date.now(),left=Math.max(0,Math.ceil((endAt-now)/1000)),clock=document.getElementById('tempoClock');if(clock)clock.textContent=left+' сек';if(document.getElementById('tempoSound').value==='metronome'&&now>=metroAt){tone(660,.07);metroAt=now+1000;}if(left===0){phaseIndex++;if(phaseIndex>=phases.length){phaseIndex=0;rep++;}if(rep>total){reset();var c=document.getElementById('tempoClock'),ph=document.getElementById('tempoPhase');if(c)c.textContent='Готово';if(ph)ph.textContent='Все повторения завершены';if(navigator.vibrate)navigator.vibrate([150,80,150]);}else next();}},80);
+  };
+}
+function workoutRecoveryCardHTML(date){
+  var sl=sleepLog()[date]||{},r=recoveryLog()[date]||{},sex=!!activityLog()[date],a=recoveryAssessment(date),mins=a&&a.minutes;
+  return '<div class="card"><b>🌙 Сон</b><div class="field"><label>Время отхода ко сну</label><input id="sleepBed" type="time" value="'+escapeHTML(sl.bed||'23:00')+'"></div><div class="field"><label>Время пробуждения</label><input id="sleepWake" type="time" value="'+escapeHTML(sl.wake||'07:00')+'"></div><div style="font-size:12px;color:var(--muted);margin:5px 0 8px;">'+(mins!=null?'Продолжительность: '+Math.floor(mins/60)+' ч '+mins%60+' мин · сон '+a.quality+'/5':'Укажи время сна и пробуждения')+'</div><button class="btn ghost" id="saveSleep" style="width:100%;">Сохранить сон</button></div>'+
+  '<div class="card"><b>💪 Восстановление</b><div class="field"><label>Усталость (1 — нет, 5 — сильная)</label><select id="recFatigue">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.fatigue||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><div class="field"><label>Мышечная болезненность (1 — нет, 5 — сильная)</label><select id="recSoreness">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.soreness||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><button class="btn ghost" id="saveRecovery" style="width:100%;">Сохранить самочувствие</button>'+(a?'<div style="margin-top:10px;font-size:13px;"><b>Восстановление: '+a.score+'/5</b><div>'+a.advice+'</div><div style="font-size:11px;color:var(--muted);">Оценка ориентировочная: длительность сна, усталость и болезненность.</div></div>':'')+'</div>'+
+  '<div class="card"><b>❤️ Сексуальная активность</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Только отметка факта. На калории и тренировочные рекомендации не влияет.</div><label style="display:flex;gap:10px;align-items:center;"><input id="sexActivity" type="checkbox" '+(sex?'checked':'')+' style="width:20px;height:20px;"> Была активность в этот день</label><button class="btn ghost" id="saveSex" style="width:100%;margin-top:10px;">Сохранить отметку</button></div>';
+}
+function bindWorkoutRecovery(date){
+  var b=document.getElementById('saveSleep');if(b)b.onclick=function(){var bed=document.getElementById('sleepBed').value,wake=document.getElementById('sleepWake').value;if(sleepDuration(bed,wake)==null){showToast('Проверь время сна и пробуждения');return;}var x=sleepLog();x[date]={bed:bed,wake:wake};sSet('sleepLog',x);render();showToast('Сон сохранён');};
+  b=document.getElementById('saveRecovery');if(b)b.onclick=function(){var x=recoveryLog();x[date]={fatigue:+document.getElementById('recFatigue').value,soreness:+document.getElementById('recSoreness').value};sSet('recoveryLog',x);render();showToast('Самочувствие сохранено');};
+  b=document.getElementById('saveSex');if(b)b.onclick=function(){var x=activityLog();if(document.getElementById('sexActivity').checked)x[date]=true;else delete x[date];sSet('sexActivityLog',x);showToast('Отметка сохранена');};
+}
+
 function renderWorkoutsTab(content,fab){
   migrateLegacyTrainingJournal();
   if(goals.workoutAuto!==false){try{prepareWorkoutsForDate(currentDate);}catch(e){}}
   var rows=getWorkouts(currentDate)||[],st=workoutFlowState(),stats=trainingJournalStats(7),all=trainingJournalList().slice().sort(function(a,b){return (b.started||0)-(a.started||0);}).slice(0,20);
   if(rows.some(function(w){return !w.id;})){rows=rows.map(function(w){return w.id?w:Object.assign({},w,{id:uid()});});saveWorkouts(currentDate,rows);}
   var html='<div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><button class="btn ghost" id="workoutPrevDay" style="padding:5px 11px;">‹</button><span>Тренировки · '+fmtDateHuman(currentDate)+'</span><button class="btn ghost" id="workoutNextDay" style="padding:5px 11px;">›</button></div><button class="btn ghost" id="workoutToday" style="width:100%;margin-bottom:8px;">Перейти к сегодня</button>';
+  html+=workoutRecoveryCardHTML(currentDate);
+  html+=tempoTimerCardHTML(rows);
   var daySessions=trainingJournalList().filter(function(x){return x.date===currentDate&&(x.sets||[]).length>0;});
   var dayFact=daySessions.reduce(function(a,x){return a.concat(x.sets||[]);},[]);
   var dayFinished=daySessions.some(function(x){return x.status==='finished';});
@@ -3450,7 +3460,7 @@ function renderWorkoutsTab(content,fab){
   html+=muscleVolumeBlock();
   html+=strengthWeightCard()+progressPhotoCard();
   content.innerHTML=html;fab.innerHTML='';
-  bindWorkoutFlow();bindProgressPhotos();bindExerciseHistory();bindMissedWorkout();bindWorkoutSessionClock();
+  bindWorkoutFlow();bindProgressPhotos();bindExerciseHistory();bindMissedWorkout();bindWorkoutSessionClock();bindWorkoutRecovery(currentDate);bindTempoTimer(rows);
   content.querySelectorAll('[data-load-detail]').forEach(function(el){el.onclick=function(){var a=el.getAttribute('data-load-detail').split('|');openLoadDetail(a[0],a.slice(1).join('|'));};});
   content.querySelectorAll('[data-plan-muscle-index]').forEach(function(el){el.onclick=function(){var ix=Number(el.getAttribute('data-plan-muscle-index')),w=(getWorkouts(currentDate)||[])[ix];if(w)openExerciseMuscleBreakdown(Object.assign({},w,{sets:w.targetSets||w.sets||'3x10'}));};});
   content.querySelectorAll('[data-edit-session]').forEach(function(b){b.onclick=function(e){e.preventDefault();e.stopPropagation();openTrainingSessionEditor(b.getAttribute('data-edit-session'));};});
@@ -4630,19 +4640,12 @@ function renderRecoveryTab(content,fab){
   h+='<div class="card"><b>🌙 Сон</b><div class="field"><label>Время отхода ко сну</label><input id="sleepBed" type="time" value="'+escapeHTML(sl.bed||'23:00')+'"></div><div class="field"><label>Время пробуждения</label><input id="sleepWake" type="time" value="'+escapeHTML(sl.wake||'07:00')+'"></div><div id="sleepPreview" style="font-size:13px;color:var(--muted);margin:7px 0;">'+(mins!=null?'Продолжительность: '+Math.floor(mins/60)+' ч '+mins%60+' мин · качество по длительности: '+a.quality+'/5':'Укажи оба времени')+'</div><button class="btn primary" id="saveSleep" style="width:100%;">Сохранить сон</button></div>';
   h+='<div class="card"><b>💪 Восстановление</b><div class="field"><label>Усталость (1 — нет, 5 — сильная)</label><select id="recFatigue">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.fatigue||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><div class="field"><label>Мышечная болезненность (1 — нет, 5 — сильная)</label><select id="recSoreness">'+[1,2,3,4,5].map(function(v){return '<option value="'+v+'" '+((+r.soreness||3)===v?'selected':'')+'>'+v+'</option>';}).join('')+'</select></div><button class="btn primary" id="saveRecovery" style="width:100%;">Сохранить самочувствие</button>'+(a?'<div style="margin-top:12px;padding:10px;border-radius:10px;background:var(--soft);"><b>Качество сна: '+a.quality+'/5 · Восстановление: '+a.score+'/5</b><div style="margin-top:5px;font-size:14px;">Рекомендация: <b>'+a.advice+'</b></div><div style="font-size:11px;color:var(--muted);margin-top:4px;">Оценка ориентировочная: длительность сна + твои оценки усталости и болезненности.</div></div>':'<div style="font-size:11px;color:var(--muted);margin-top:8px;">Для оценки заполни сон и самочувствие.</div>')+'</div>';
   h+='<div class="card"><b>❤️ Сексуальная активность</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Только отметка факта активности. На калории и тренировочные рекомендации не влияет.</div><label style="display:flex;gap:10px;align-items:center;"><input id="sexActivity" type="checkbox" '+(sex?'checked':'')+' style="width:20px;height:20px;"> Была активность в этот день</label><button class="btn ghost" id="saveSex" style="width:100%;margin-top:10px;">Сохранить отметку</button></div>';
-  h+='<div class="card"><b>⏱ Таймер темпа повторений</b><div style="font-size:12px;color:var(--muted);margin:5px 0 10px;">Цикл: опускание → пауза внизу → подъём → пауза вверху.</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">'+[['tempoDown','Опускание, сек',3],['tempoBottom','Пауза внизу, сек',1],['tempoUp','Подъём, сек',1],['tempoTop','Пауза вверху, сек',0]].map(function(x){return '<div class="field"><label>'+x[1]+'</label><input id="'+x[0]+'" type="number" min="0" max="10" value="'+x[2]+'"></div>';}).join('')+'</div><div class="field"><label>Количество повторений</label><input id="tempoReps" type="number" min="1" max="50" value="8"></div><div id="tempoClock" style="font:700 28px ui-monospace,monospace;text-align:center;margin:10px;">Готов</div><div id="tempoPhase" style="text-align:center;color:var(--muted);font-size:13px;">Настрой длительность фаз</div><div style="display:flex;gap:8px;"><button class="btn primary" id="tempoStart" style="flex:1;">Старт</button><button class="btn ghost" id="tempoStop" style="flex:1;">Сброс</button></div></div>';
-  h+='<div class="card"><b>⚖️ Умный углеводный бюджет</b><div style="font-size:12px;color:var(--muted);margin:5px 0 8px;">До +20 г углеводов в тренировочный день. Недельная сумма калорий перераспределяется между тренировочными и днями отдыха.</div><label style="display:flex;gap:9px;align-items:center;"><input id="smartCarbToggle" type="checkbox" '+(sGet('smartCarbBudget',true)?'checked':'')+' style="width:20px;height:20px;"> Включить перераспределение</label><div style="font-size:11px;color:var(--muted);margin-top:7px;">Недельная калорийность сохраняется при наличии тренировочных и дней отдыха в неделе. Перераспределение рассчитывается по плану/факту тренировок.</div></div>';
   content.innerHTML=h;fab.innerHTML='';
   document.getElementById('recPrev').onclick=function(){currentDate=shiftDate(date,-1);render();};document.getElementById('recNext').onclick=function(){currentDate=shiftDate(date,1);render();};document.getElementById('recToday').onclick=function(){currentDate=todayStr();render();};
   document.getElementById('saveSleep').onclick=function(){var bed=document.getElementById('sleepBed').value,wake=document.getElementById('sleepWake').value;if(sleepDuration(bed,wake)==null){showToast('Проверь время сна и пробуждения');return;}var x=sleepLog();x[date]={bed:bed,wake:wake};sSet('sleepLog',x);render();showToast('Сон сохранён');};
   document.getElementById('saveRecovery').onclick=function(){var x=recoveryLog();x[date]={fatigue:+document.getElementById('recFatigue').value,soreness:+document.getElementById('recSoreness').value};sSet('recoveryLog',x);render();showToast('Самочувствие сохранено');};
   document.getElementById('saveSex').onclick=function(){var x=activityLog();if(document.getElementById('sexActivity').checked)x[date]=true;else delete x[date];sSet('sexActivityLog',x);showToast('Отметка сохранена');};
-  document.getElementById('smartCarbToggle').onchange=function(){sSet('smartCarbBudget',this.checked);render();};
-  var tempoTimer=null,tempoIndex=0,tempoRep=1,tempoPhaseIndex=0,tempoEnd=0;var phases=[];
-  function tempoReset(){if(tempoTimer)clearInterval(tempoTimer);tempoTimer=null;tempoIndex=0;tempoRep=1;tempoPhaseIndex=0;document.getElementById('tempoClock').textContent='Готов';document.getElementById('tempoPhase').textContent='Настрой длительность фаз';}
-  document.getElementById('tempoStop').onclick=tempoReset;
-  document.getElementById('tempoStart').onclick=function(){tempoReset();var ids=['tempoDown','tempoBottom','tempoUp','tempoTop'],names=['Опускание','Пауза внизу','Подъём','Пауза вверху'];phases=ids.map(function(id,i){return {name:names[i],sec:Math.max(0,Math.min(10,+document.getElementById(id).value||0))};}).filter(function(x){return x.sec>0;});var total=Math.max(1,Math.min(50,+document.getElementById('tempoReps').value||1));if(!phases.length){showToast('Укажи хотя бы одну фазу');return;}var remaining=total;function nextPhase(){if(remaining<=0){tempoReset();document.getElementById('tempoClock').textContent='Готово';document.getElementById('tempoPhase').textContent='Все повторения завершены';if(navigator.vibrate)navigator.vibrate([150,80,150]);return;}var ph=phases[tempoPhaseIndex];tempoEnd=Date.now()+ph.sec*1000;document.getElementById('tempoPhase').textContent='Повторение '+tempoRep+'/'+total+' · '+ph.name;}
-    nextPhase();tempoTimer=setInterval(function(){var left=Math.max(0,Math.ceil((tempoEnd-Date.now())/1000));document.getElementById('tempoClock').textContent=left+' сек';if(left===0){tempoPhaseIndex++;if(tempoPhaseIndex>=phases.length){tempoPhaseIndex=0;tempoRep++;remaining--;}if(remaining<=0){tempoReset();document.getElementById('tempoClock').textContent='Готово';document.getElementById('tempoPhase').textContent='Все повторения завершены';if(navigator.vibrate)navigator.vibrate([150,80,150]);}else nextPhase();}},100);};
+
 }
 
 function renderReportTab(content, fab){
@@ -4772,6 +4775,8 @@ function renderReportTab(content, fab){
       <button class="btn ghost" id="importBtn" style="width:100%;">Импорт данных</button>
       <input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
     </div>`;
+  content.insertAdjacentHTML('afterbegin','<div class="card"><b>⚖️ Умный углеводный бюджет</b><div style="font-size:12px;color:var(--muted);margin:5px 0 8px;">Перераспределяет часть углеводов между тренировочными днями и отдыхом, сохраняя недельную калорийность.</div><label style="display:flex;gap:9px;align-items:center;"><input id="smartCarbToggle" type="checkbox" '+(sGet('smartCarbBudget',true)?'checked':'')+' style="width:20px;height:20px;"> Включить перераспределение</label><div style="font-size:11px;color:var(--muted);margin-top:7px;">Настройка находится в отчёте; фактическое распределение зависит от записанных тренировок.</div></div>');
+  var carbToggle=document.getElementById('smartCarbToggle');if(carbToggle)carbToggle.onchange=function(){sSet('smartCarbBudget',this.checked);render();};
   content.querySelectorAll('[data-cal-date]').forEach(function(b){b.onclick=function(){currentDate=b.getAttribute('data-cal-date');activeTab='diary';render();};});
   content.querySelectorAll('[data-open-diary]').forEach(function(row){
     row.onclick = function(){
@@ -4960,7 +4965,7 @@ async function exportCSV(){
   try{
     await flushIndexedDB();
     var data=collectAllData();
-    var rows=[['Приложение','КБЖУ — дневник','Версия','9'],['Раздел','Дата','Название / параметр','Количество / вес','Ккал','Белки, г','Жиры, г','Углеводы, г','Клетчатка, г','Подходы / значение','RIR по подходам','Статус']];
+    var rows=[['Приложение','КБЖУ — дневник','Версия','11'],['Раздел','Дата','Название / параметр','Количество / вес','Ккал','Белки, г','Жиры, г','Углеводы, г','Клетчатка, г','Подходы / значение','RIR по подходам','Статус']];
     function v(x,k){return x&&x[k]!=null?x[k]:'';}
     Object.keys(data.diary||{}).sort().forEach(function(d){(data.diary[d]||[]).forEach(function(x){var m=entryMacros(x);rows.push(['Питание',d,m.name,m.grams==null?'':m.grams,round(m.kcal),round(m.protein),round(m.fat),round(m.carbs),round(m.fiber),'','','']);});});
     Object.keys(data.workouts||{}).sort().forEach(function(d){(data.workouts[d]||[]).forEach(function(x){rows.push(['Тренировка',d,v(x,'name'),v(x,'weight'),'','','','','',v(x,'sets'),Array.isArray(x.rirBySet)?x.rirBySet.join('/'):(x.rir==null?'':x.rir),(x.done?'выполнено':(x.planned?'план':''))+(x.note?' · '+x.note:'')]);});});
@@ -5881,6 +5886,19 @@ function equipmentSnapWeight(name,target){
   if(loaded.length&&totalTarget<Math.min.apply(null,loaded)-0.001)return Math.min.apply(null,loaded);
   if(!candidates.length)return base;
   return Math.max.apply(null,candidates);
+}
+// Следующий вес выбирается только если он минимум на 10% тяжелее текущего.
+// Перебираем реально собираемые комбинации блинов, а не округляем цель вниз.
+function equipmentNextWeight10(name,current){
+  var isDb=isDumbbellExercise(name),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell,base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=equipmentPlatePool(isDb,isSingleDumbbell(name));
+  var sums=[0];plates.forEach(function(pl){var before=sums.slice();for(var n=1;n<=pl.count;n++)before.forEach(function(v){sums.push(v+n*(+pl.weight));});sums=Array.from(new Set(sums.map(function(v){return Math.round(v*100)/100;}))).slice(0,6000);});
+  var minAllowed=(+current)*1.10,all=sums.map(function(v){return Math.round((base+v)*100)/100;}).filter(function(v){return v>=minAllowed-0.001&&v>current+0.001;});
+  return all.length?Math.min.apply(null,all):null;
+}
+function addOneRepToWeakest(sets,cap){
+  var a=sets.slice(),min=Math.min.apply(null,a),i=a.indexOf(min);
+  if(min>=cap)return null;
+  a[i]=Math.min(cap,min+1);return a;
 }
 function openEquipmentSettings(){
   var root=document.getElementById('modalRoot'),b=equipmentConfig.barbell,d=equipmentConfig.dumbbell;

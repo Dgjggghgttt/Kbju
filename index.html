@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 18.02">
+  <div class="app-build-tag" aria-label="Версия приложения 18.03">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 18.02</span>
+    <span class="app-build-version">ВЕРСИЯ 18.03</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -2398,7 +2398,7 @@ function exerciseLibraryFind(name){var n=String(name||'').trim().toLowerCase();r
 function openExerciseCatalog(query){
  var root=document.getElementById('modalRoot'),q=String(query||'');
  function draw(term){var t=String(term||'').toLowerCase(),items=EXERCISE_LIBRARY.filter(function(x){return !t||(x.name+' '+x.gear+' '+x.muscle+' '+x.group).toLowerCase().indexOf(t)>=0;});
- root.innerHTML='<div class="overlay" id="ov"><div class="sheet"><h2>Моя база упражнений</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Только собственный вес, гантели, штанга и турник · '+EXERCISE_LIBRARY.length+' упражнений</div><input id="libSearch" class="input" placeholder="Найти упражнение, мышцу или инвентарь" value="'+escapeHTML(term||'')+'" style="width:100%;margin-bottom:10px;">'+(items.length?items.map(function(x){return '<button type="button" class="entry" data-lib-id="'+x.id+'" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;margin:5px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);">'+(x.image?'<img src="'+x.image+'" alt="Иллюстрация: '+escapeHTML(x.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';" style="width:76px;height:58px;object-fit:contain;background:#f4f3ee;border-radius:8px;flex:none;"><span style="display:none;width:76px;height:58px;align-items:center;justify-content:center;background:var(--line);border-radius:8px;flex:none;font-size:10px;color:var(--muted);">Фото недоступно</span>':'<span style="width:76px;height:58px;display:flex;align-items:center;justify-content:center;background:var(--line);border-radius:8px;flex:none;font-size:10px;color:var(--muted);">Фото нет</span>')+'<span style="flex:1"><b>'+escapeHTML(x.name)+'</b><span style="display:block;font-size:11px;color:var(--muted);margin-top:3px;">'+escapeHTML(x.muscle)+' · '+escapeHTML(x.gear)+' · '+escapeHTML(x.level)+'</span></span><span>›</span></button>';}).join(''):'<div class="empty">Ничего не найдено</div>')+'<button class="btn ghost" id="libClose" style="width:100%;margin-top:8px;">Закрыть</button></div></div>';
+ root.innerHTML='<div class="overlay" id="ov"><div class="sheet"><h2>Моя база упражнений</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Только собственный вес, гантели, штанга и турник · '+EXERCISE_LIBRARY.length+' упражнений</div><input id="libSearch" class="input" placeholder="Найти упражнение, мышцу или инвентарь" value="'+escapeHTML(term||'')+'" style="width:100%;margin-bottom:10px;">'+(items.length?items.map(function(x){return '<button type="button" class="entry" data-lib-id="'+x.id+'" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;margin:5px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);">'+(x.image?'<img src="'+x.image+'" alt="Иллюстрация: '+escapeHTML(x.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';" style="width:76px;height:58px;object-fit:contain;background:#f4f3ee;border-radius:8px;flex:none;"><span style="display:none;width:76px;height:58px;align-items:center;justify-content:center;background:var(--line);border-radius:8px;flex:none;font-size:10px;color:var(--muted);">Фото недоступно</span>':'<span style="width:76px;height:58px;display:flex;align-items:center;justify-content:center;background:var(--line);border-radius:8px;flex:none;font-size:10px;color:var(--muted);">Фото нет</span>')+'<span style="flex:1"><b>'+escapeHTML(x.name)+'</b><span style="display:block;font-size:11px;color:var(--muted);margin-top:3px;">'+escapeHTML(x.muscle)+' · '+escapeHTML(x.gear)+' · '+escapeHTML(x.level)+'</span></span><span>›</span></button>';}).join(''):'<div class="empty">Ничего не найдено</div>')+'<button class="btn ghost" id="libClose" style="width:100%;margin-top:8px;">Закрыть</button></div></div>';
  var inp=document.getElementById('libSearch');if(inp){inp.oninput=function(){var v=this.value,at=this.selectionStart;draw(v);var ni=document.getElementById('libSearch');ni.focus();ni.setSelectionRange(at,at);};}
  root.querySelectorAll('[data-lib-id]').forEach(function(b){b.onclick=function(){var x=EXERCISE_LIBRARY.find(function(z){return z.id===b.getAttribute('data-lib-id');});if(x)openExerciseGuide(x.name);};});
  document.getElementById('libClose').onclick=closeModal;var ov=document.getElementById('ov');ov.onclick=function(e){if(e.target===ov)closeModal();};
@@ -3144,7 +3144,7 @@ function openRecipeForm(seedEntries){
       }).join('');
       return '<div class="row2" style="margin-bottom:8px;align-items:end;" data-ri="'+idx+'">'+
         '<div class="field" style="flex:2;"><label>Ингредиент</label>'+
-        '<select class="rProd" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--card);font-size:14px;">'+
+        '<select class="rProd" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);font-size:14px;">'+
         '<option value="">— выбери —</option>'+opts+'</select></div>'+
         '<div class="field" style="flex:1;"><label>Г</label>'+
         '<input class="rGrams" type="number" inputmode="decimal" value="'+(r.grams||'')+'" placeholder="100"></div>'+
@@ -3555,7 +3555,7 @@ function renderProductsTab(content, fab){
     sSet('products', products);
     render();
   });
-  fab.innerHTML = `<button id="addProdBtn">+ Продукт</button><button id="addRecipeBtn" style="margin-left:8px;background:var(--card);color:var(--text);border:1px solid var(--border);">+ Рецепт</button>`;
+  fab.innerHTML = `<button id="addProdBtn">+ Продукт</button><button id="addRecipeBtn" style="margin-left:8px;background:var(--surface);color:var(--ink);border:1px solid var(--border);">+ Рецепт</button>`;
   document.getElementById('addProdBtn').onclick = ()=>openProductForm(null);
   document.getElementById('addRecipeBtn').onclick = ()=>openRecipeForm(null);
 }
@@ -3981,20 +3981,38 @@ function bindWeekPairHandlers(){
 
 function renderBodyCompCharts(){
   var defs=[
-    ['bodyFatPct','Жир','%','3','60'],['bmrKcal','Основной обмен','ккал','500','5000'],['muscleKg','Мышечная масса','кг','10','150'],
-    ['bodyWaterPct','Вода','%','20','80'],['boneKg','Костная масса','кг','0.5','10'],['visceralFat','Висцеральный жир','уровень','1','30']
+    {key:'bodyFatPct',title:'Жировая масса',short:'Жир',unit:'%',color:'#E58B62',precision:1,featured:true,desc:'Главный ориентир композиции тела'},
+    {key:'muscleKg',title:'Мышечная масса',short:'Мышцы',unit:'кг',color:'#4E9B83',precision:2,desc:'Оценка весов'},
+    {key:'bodyWaterPct',title:'Вода',short:'Вода',unit:'%',color:'#5798C8',precision:1},
+    {key:'visceralFat',title:'Висцеральный жир',short:'Висцеральный жир',unit:'ур.',color:'#C18BCE',precision:1},
+    {key:'bmrKcal',title:'Основной обмен',short:'Обмен',unit:'ккал',color:'#D0A34D',precision:0},
+    {key:'boneKg',title:'Костная масса',short:'Кости',unit:'кг',color:'#8994A6',precision:2}
   ];
   var rows=(bodyCompLog||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
-  function chart(def){var key=def[0],data=rows.filter(function(x){return x[key]!=null&&isFinite(+x[key]);});
-    if(!data.length)return '<div class="card" style="padding:12px;"><b>'+def[1]+'</b><div class="empty" style="padding:10px 0;">Нет данных в истории</div></div>';
-    var vals=data.map(function(x){return +x[key];}),min=Math.min.apply(null,vals),max=Math.max.apply(null,vals),pad=(max-min)||Math.max(Math.abs(max)*.08,1);min-=pad*.18;max+=pad*.18;
-    var W=320,H=116,L=28,R=8,T=10,B=25,pts=data.map(function(x,i){var xx=data.length===1?W/2:L+i*(W-L-R)/(data.length-1), yy=T+(max-(+x[key]))/(max-min)*(H-T-B);return {x:xx,y:yy,v:x[key],d:x.date};});
-    var poly=pts.map(function(q){return q.x.toFixed(1)+','+q.y.toFixed(1)}).join(' ');
-    var circles=pts.map(function(q){return '<circle cx="'+q.x+'" cy="'+q.y+'" r="3.5" fill="var(--accent)"/><title>'+q.d+': '+q.v+' '+def[2]+'</title>';}).join('');
-    var last=data[data.length-1],first=data[0],delta=+(+last[key]-+first[key]).toFixed(key==='bmrKcal'?0:2),change=(delta>0?'+':'')+delta+' '+def[2];
-    return '<div class="card" style="padding:12px;margin-bottom:8px;"><div class="entry"><div class="name"><b>'+def[1]+'</b><div style="font-size:11px;color:var(--muted);">'+data.length+' измерений · '+fmtDateHuman(first.date)+' — '+fmtDateHuman(last.date)+'</div></div><div class="kcal">'+last[key]+' '+def[2]+'</div></div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:130px;display:block;overflow:visible" role="img" aria-label="График '+def[1]+'"><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="var(--line)"/><polyline points="'+poly+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'+circles+'<text x="'+L+'" y="'+(H-5)+'" font-size="9" fill="var(--muted)">'+fmtDateHuman(first.date)+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end" font-size="9" fill="var(--muted)">'+fmtDateHuman(last.date)+'</text></svg><div style="font-size:11px;color:var(--muted);">Изменение за период: '+change+'</div></div>';
+  function metricCard(def){
+    var data=rows.filter(function(x){return x[def.key]!=null&&isFinite(+x[def.key]);});
+    var cls=def.featured?'body-chart-card body-chart-featured':'body-chart-card';
+    if(!data.length)return '<div class="'+cls+'"><div class="body-chart-head"><div><div class="body-chart-title">'+def.title+'</div><div class="body-chart-sub">'+(def.desc||'История измерений')+'</div></div><span class="body-chart-empty-mark">—</span></div><div class="body-chart-no-data">Пока нет измерений</div></div>';
+    var vals=data.map(function(x){return +x[def.key];}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),span=hi-lo;
+    var pad=span===0?Math.max(Math.abs(hi)*.035,.5):span*.22;
+    var min=lo-pad,max=hi+pad,W=def.featured?340:300,H=def.featured?132:94,L=8,R=8,T=12,B=12;
+    var pts=data.map(function(x,i){var xx=data.length===1?W/2:L+i*(W-L-R)/(data.length-1),yy=T+(max-(+x[def.key]))/(max-min)*(H-T-B);return{x:xx,y:yy,v:+x[def.key],d:x.date};});
+    var line=pts.map(function(q){return q.x.toFixed(1)+','+q.y.toFixed(1)}).join(' ');
+    var area='M '+pts[0].x+' '+(H-B)+' L '+pts.map(function(q){return q.x.toFixed(1)+' '+q.y.toFixed(1)}).join(' L ')+' L '+pts[pts.length-1].x+' '+(H-B)+' Z';
+    var last=data[data.length-1],first=data[0],delta=+(+last[def.key]-+first[def.key]).toFixed(def.precision),sign=delta>0?'+':'';
+    var trend=delta===0?'без изменений':(sign+delta.toLocaleString('ru-RU')+' '+def.unit);
+    var trendClass=def.key==='bodyFatPct'?(delta<0?'good':delta>0?'bad':'neutral'):(delta>0?'good':delta<0?'bad':'neutral');
+    var latest=(+last[def.key]).toLocaleString('ru-RU',{minimumFractionDigits:def.precision,maximumFractionDigits:def.precision});
+    var gradient='bodyGrad_'+def.key;
+    var svg='<svg viewBox="0 0 '+W+' '+H+'" class="body-chart-svg" preserveAspectRatio="none" aria-label="'+def.title+'">'+
+      '<defs><linearGradient id="'+gradient+'" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="'+def.color+'" stop-opacity=".24"/><stop offset="100%" stop-color="'+def.color+'" stop-opacity="0"/></linearGradient></defs>'+
+      '<line x1="0" y1="'+(T+12)+'" x2="'+W+'" y2="'+(T+12)+'" class="body-chart-gridline"/><line x1="0" y1="'+((H+B)/2)+'" x2="'+W+'" y2="'+((H+B)/2)+'" class="body-chart-gridline"/>'+
+      '<path d="'+area+'" fill="url(#'+gradient+')"/><polyline points="'+line+'" fill="none" stroke="'+def.color+'" stroke-width="'+(def.featured?3.2:2.7)+'" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<circle cx="'+pts[pts.length-1].x+'" cy="'+pts[pts.length-1].y+'" r="'+(def.featured?5:4.2)+'" fill="'+def.color+'" stroke="var(--surface)" stroke-width="2.5"/></svg>';
+    return '<div class="'+cls+'" style="--metric-color:'+def.color+'"><div class="body-chart-head"><div><div class="body-chart-title">'+def.title+'</div><div class="body-chart-sub">'+(def.desc||data.length+' измерений')+'</div></div><div class="body-chart-value">'+latest+'<small>'+def.unit+'</small></div></div>'+svg+'<div class="body-chart-foot"><span>'+fmtDateHuman(first.date)+' — '+fmtDateHuman(last.date)+'</span><span class="body-chart-change '+trendClass+'">'+trend+'</span></div></div>';
   }
-  return '<div class="section-title">Графики умных весов</div>'+defs.map(chart).join('');
+  var style='<style>.body-chart-dashboard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 16px}.body-chart-card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:13px 13px 11px;box-shadow:0 3px 14px rgba(20,30,45,.045);overflow:hidden}.body-chart-featured{grid-column:1/-1;padding:16px 16px 12px}.body-chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.body-chart-title{font-size:14px;font-weight:750;letter-spacing:-.2px}.body-chart-featured .body-chart-title{font-size:16px}.body-chart-sub{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.35}.body-chart-value{font-size:19px;font-weight:800;letter-spacing:-.5px;white-space:nowrap;color:var(--ink)}.body-chart-featured .body-chart-value{font-size:27px}.body-chart-value small{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px;letter-spacing:0}.body-chart-svg{width:100%;height:90px;display:block;margin:8px 0 1px;overflow:visible}.body-chart-featured .body-chart-svg{height:132px;margin-top:12px}.body-chart-gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5;opacity:.8}.body-chart-foot{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;color:var(--muted);margin-top:5px}.body-chart-change{font-weight:750;white-space:nowrap}.body-chart-change.good{color:#329477}.body-chart-change.bad{color:#D17B65}.body-chart-change.neutral{color:var(--muted)}.body-chart-empty-mark{font-size:20px;color:var(--muted)}.body-chart-no-data{font-size:11px;color:var(--muted);padding:22px 0 10px}.body-chart-featured .body-chart-no-data{padding:30px 0 18px}@media(max-width:360px){.body-chart-dashboard{gap:7px}.body-chart-card{padding:11px 10px}.body-chart-title{font-size:12px}.body-chart-value{font-size:16px}.body-chart-foot{font-size:9px}}</style>';
+  return '<div class="section-title" style="margin-top:18px;">Состав тела · аналитика</div>'+style+'<div class="body-chart-dashboard">'+defs.map(metricCard).join('')+'</div>';
 }
 function renderWeightTab(content, fab, append){
   const sorted = [...weightLog].sort(function(a,b){ return a.date.localeCompare(b.date); });
@@ -5920,7 +5938,7 @@ function openProductForm(existing){
           <div class="row2">${[['vitaminC','Витамин C, мг'],['vitaminB12','B12, мкг'],['vitaminA','Витамин A, мкг'],['vitaminD','Витамин D, мкг'],['vitaminE','Витамин E, мг'],['folate','Фолат, мкг']].map(function(x){return '<div class="field"><label>'+x[1]+'</label><input type="number" inputmode="decimal" step="0.1" data-micro="'+x[0]+'" value="'+(existing&&existing.micronutrients&&existing.micronutrients[x[0]]!=null?existing.micronutrients[x[0]]:'')+'" placeholder="0"></div>';}).join('')}</div>
         </details>
         <div class="field"><label>Группа продукта</label>
-          <select id="pGroup" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--card);font-size:15px;">
+          <select id="pGroup" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);font-size:15px;">
             ${[['protein','Белок (мясо/рыба/яйца)'],['dairy','Молочное / протеин'],['grain','Крупы / хлеб / картофель'],['veg','Овощи'],['fruit','Фрукты / ягоды'],['other','Прочее']].map(function(opt){
               var sel = (existing && existing.foodGroup === opt[0]) || (!existing && opt[0]==='other') ? ' selected' : '';
               if(existing && !existing.foodGroup && opt[0]==='other') sel = ' selected';
@@ -6057,7 +6075,7 @@ function openMeasureTips(){
     <div class="overlay" id="ov">
       <div class="sheet">
         <h2>Как правильно мерить</h2>
-        <div style="font-size:13.5px;line-height:1.5;color:var(--text);">
+        <div style="font-size:13.5px;line-height:1.5;color:var(--ink);">
           <p style="margin:0 0 12px;"><b>Общие правила</b><br>
           Утром, натощак, после туалета. Одна и та же сантиметровая лента. Стоя прямо, без втягивания живота. Лента параллельна полу, не вдавливать.</p>
           <p style="margin:0 0 12px;"><b>Шея</b><br>

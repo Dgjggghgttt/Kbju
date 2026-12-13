@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 18.00">
+  <div class="app-build-tag" aria-label="Версия приложения 18.01">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 18.00</span>
+    <span class="app-build-version">ВЕРСИЯ 18.01</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -344,11 +344,15 @@ function isTrainingDay(date){
   if(date >= todayStr()) return true;
   return list.some(function(w){ return w.done || (w.sets && String(w.sets).trim()); });
 }
+function bodyFatRows(){
+  return (bodyCompLog||[]).filter(function(x){return x&&isFinite(+x.bodyFatPct)&&+x.bodyFatPct>=3&&+x.bodyFatPct<=60&&x.date;}).sort(function(a,b){return a.date.localeCompare(b.date);});
+}
+function hasScaleBodyFat(){return bodyFatRows().length>0;}
+function latestScaleBodyFatDate(){var rows=bodyFatRows();return rows.length?rows[rows.length-1].date:null;}
 function bodyFatPercent(){
-  var rows=(bodyCompLog||[]).filter(function(x){return x&&isFinite(+x.bodyFatPct)&&+x.bodyFatPct>=3&&+x.bodyFatPct<=60&&x.date;}).sort(function(a,b){return a.date.localeCompare(b.date);});
+  var rows=bodyFatRows();
   if(rows.length){var end=rows[rows.length-1].date,recent=rows.filter(function(x){return daysBetween(x.date,end)<=13;}).map(function(x){return +x.bodyFatPct;}).sort(function(a,b){return a-b;}),m=recent.length?recent[Math.floor(recent.length/2)]:+rows[rows.length-1].bodyFatPct;return Math.round(m*10)/10;}
-  var v=Number(goals.bodyFatPct);
-  return isFinite(v)&&v>=3&&v<=60?v:18;
+  return 18; // безопасный технический fallback; ручное значение не используется для этапов
 }
 function macrosFromDeficitPlan(planKcal, mode){
   // Белок около 2 г/кг (150–160 г). Жиры ориентир 40 г, не ниже 30 г; углеводы заполняют остаток.
@@ -413,7 +417,7 @@ var DREAM_CUT_BF=17.0, DREAM_GAIN_BF=18.5;
 function avgWeightDays(endDate,n){var a=(weightLog||[]).filter(function(w){return w&&w.kg>0&&w.date<=endDate&&w.date>shiftDate(endDate,-n);});return a.length?a.reduce(function(x,w){return x+Number(w.kg);},0)/a.length:null;}
 function stageKey(){var s=goals.stage;return s==='cut'||s==='gain'||s==='stabilize'?s:(bodyFatPercent()>DREAM_CUT_BF?'cut':'stabilize');}
 function evaluateStage(){
-  if(goals.stageAuto===false)return;
+  if(goals.stageAuto===false||!hasScaleBodyFat())return;
   var today=todayStr();if(goals._stageChecked===today)return;goals._stageChecked=today;
   var st=stageKey(),bf=bodyFatPercent(),changed=false;
   if(st==='cut'&&bf<=DREAM_CUT_BF){st='stabilize';goals.stageUntil=shiftDate(today,13);changed=true;showToast('Цель по жиру достигнута: 14 дней на поддержке');}
@@ -423,7 +427,7 @@ function evaluateStage(){
   goals.stage=st;goals.autoFromWeight=true;goals.autoMode=STAGE_MODE[st];
   if(changed||goals._stageModeSaved!==st){goals._stageModeSaved=st;sSet('goals',goals);}
 }
-window.setBodyFatPrompt=function(){var v=prompt('Текущий процент жира (3–60)',String(bodyFatPercent()));if(v===null)return;v=parseFloat(String(v).replace(',','.'));if(!isFinite(v)||v<3||v>60){showToast('Укажи от 3 до 60');return;}goals.bodyFatPct=v;goals.bodyFatDate=todayStr();goals._stageChecked=null;evaluateStage();sSet('goals',goals);render();};
+window.openScaleBodyFat=function(){openBodyCompForm();};
 function baseGoals(date){
   date = date || currentDate;
   // Авто от веса: план −0.5 кг/нед от оценённой поддержки
@@ -1915,13 +1919,13 @@ function progressV2Card(date){
   h.push('<b style="font-size:13px;">Этап и прогресс</b>');
   h.push('<div style="font-size:12px;margin-top:4px;">'+STAGE_NAME[stageKey()]+''+'</div>');
   if(a7){var d=p7?a7-p7:null,pct=d!=null?d/p7*100:null;h.push('<div style="font-size:12px;margin-top:4px;">Средний вес 7 дней: <b>'+a7.toFixed(1)+' кг</b>'+(d!=null?' ('+(d>0?'+':'')+d.toFixed(2)+' кг/нед, '+pct.toFixed(2)+'%)':'')+(d!=null&&stageKey()==='gain'?(d>0.5?' · набор слишком быстрый (больше жира): снизь калории':(d>=0.1?' · темп в норме (0,1–0,5 кг/нед)':' · набор медленный: добавь 100–150 ккал')):(stageKey()==='cut'&&d!=null?(d<-0.45?' · слишком быстро (норма 0,25–0,45 кг/нед): не режь калории':(d<=-0.25?' · темп в норме (0,25–0,45 кг/нед)':(d<=-0.05?' · медленнее нормы (цель 0,25–0,45 кг/нед)':' · вес стоит'))):''))+'</div>');}
-  var bf=bodyFatPercent(),old=!goals.bodyFatDate||daysBetween(goals.bodyFatDate,date)>14,sk=stageKey();
-  h.push('<div style="font-size:12px;margin-top:4px;">Жир ≈ <b>'+bf+'%</b> '+(sk==='cut'?'(цель 17%: осталось '+Math.max(0,bf-DREAM_CUT_BF).toFixed(1)+' п.п.)':(sk==='stabilize'?'(удерживаем форму 14 дней)':'(верхняя граница 18,5%)'))+(old?' · <a href="#" onclick="setBodyFatPrompt();return false;" style="color:var(--green);">обнови % жира</a>':' · <a href="#" onclick="setBodyFatPrompt();return false;" style="color:var(--green);">изменить</a>')+'</div>');
+  var bf=bodyFatPercent(),bfDate=latestScaleBodyFatDate(),old=!bfDate||daysBetween(bfDate,date)>14,sk=stageKey();
+  h.push('<div style="font-size:12px;margin-top:4px;">'+(bfDate?'Жир по Xiaomi ≈ <b>'+bf+'%</b>':'Жир по Xiaomi: <b>нет замера</b>')+' '+(bfDate?(sk==='cut'?'(цель 17%: осталось '+Math.max(0,bf-DREAM_CUT_BF).toFixed(1)+' п.п.)':(sk==='stabilize'?'(удерживаем форму 14 дней)':'(верхняя граница 18,5%)')):'')+(old?' · <a href="#" onclick="openScaleBodyFat();return false;" style="color:var(--green);">добавить замер Xiaomi</a>':' · замер от '+bfDate)+'</div>');
   var fdays={};(trainingJournalList()||[]).forEach(function(x){if(x&&x.status==='finished'&&x.date>shiftDate(date,-7)&&x.date<=date)fdays[x.date]=1;});
   for(var q=0;q<7;q++){var dq=shiftDate(date,-q);if((getWorkouts(dq)||[]).some(function(w){return w&&w.done;}))fdays[dq]=1;}
   var fin=Object.keys(fdays).length,tips=[];
   if(w&&w.protein<150)tips.push('белок ниже 150 г');
-  if(a7&&p7&&stageKey()==='cut'&&a7-p7<-0.45)tips.push('вес падает быстро — не режь калории');if(old)tips.push('обнови % жира');
+  if(a7&&p7&&stageKey()==='cut'&&a7-p7<-0.45)tips.push('вес падает быстро — не режь калории');if(old)tips.push('обнови данные Xiaomi');
   if(fin<3)tips.push('тренировок за 7 дней: '+fin+' из 3');
   h.push('<div style="font-size:12px;margin-top:6px;"><b>Итоги недели:</b> '+(tips.length?tips.join('; '):'всё по плану')+'</div>');
   if(w){h.push('<div style="font-size:12px;margin-top:4px;">Среднее за '+w.days+' дн.: '+Math.round(w.kcal)+' ккал (цель ~'+Math.round(g.kcal)+') · Б '+Math.round(w.protein)+' · Ж '+Math.round(w.fat)+(w.fat>55?' ⚠ выше 45–55':'')+' · У '+Math.round(w.carbs)+(w.protein<150?'<div style="color:var(--muted)">Белок ниже 150 г — добавь в 1–2 приёма</div>':'')+'</div>');}
@@ -6199,7 +6203,6 @@ function openGoalsForm(){
         <option value="bulk" ${mode==='bulk'?'selected':''}>Массонабор</option>
         <option value="recomp" ${mode==='recomp'?'selected':''}>Рекомпозиция тела</option>
       </select></div>
-      <div class="field"><label>Оценка жира в организме, %</label><input id="gBodyFat" type="number" min="3" max="60" step="0.5" inputmode="decimal" value="${bodyFatPercent()}"></div>
       <div class="field" id="monthlyLossField" style="display:${mode==='customcut'?'block':'none'};"><label>Снижение веса, кг в месяц</label><input id="gMonthlyLoss" type="number" min="0.1" max="15" step="0.1" inputmode="decimal" value="${Number(goals.monthlyLossKg)||((bodyKgNow()||77)*0.02).toFixed(1)}" placeholder="Например, 4"></div>
       <div id="autoGoalsView" class="card" style="margin-bottom:12px;padding:12px 14px;"></div>
       <div class="field"><label>Калории поддержания</label><input id="gMaint2" type="number" inputmode="decimal" value="${goals.maintenanceKcal||''}" placeholder="например, 2200"></div>
@@ -6215,25 +6218,22 @@ function openGoalsForm(){
     </div></div>`;
   var eqBtn=document.getElementById('openEquipmentSettings');if(eqBtn)eqBtn.onclick=openEquipmentSettings;
   function refresh(){
-    var m=document.getElementById('gAutoMode').value, bf=Number(document.getElementById('gBodyFat').value);
+    var m=document.getElementById('gAutoMode').value;
     var ml=document.getElementById('gMonthlyLoss'), mf=document.getElementById('monthlyLossField');if(mf)mf.style.display=m==='customcut'?'block':'none';if(ml&&m==='customcut')goals.monthlyLossKg=Math.max(0.1,Number(ml.value)||0.1);
-    if(isFinite(bf)&&bf>=3&&bf<=60)goals.bodyFatPct=bf;
     var pl=autoGoalPlan(m), mm=macrosFromDeficitPlan(pl.kcal,m);
     var labels={cut:'Сушка',customcut:'Сушка с заданной скоростью',maintain:'Поддержание',bulk:'Массонабор',recomp:'Рекомпозиция тела'};
     var fatText='40 г (минимум 30 г)';
     document.getElementById('autoGoalsView').innerHTML='<div style="font-size:13px;color:var(--muted);">'+labels[m]+'</div><div style="font-size:22px;font-weight:700;margin:2px 0 10px;">'+mm.kcal+' ккал</div><div style="font-size:13px;">Б '+mm.protein+' г · Ж '+mm.fat+' г · У '+mm.carbs+' г</div><div style="font-size:13px;color:var(--muted);margin-top:8px;">Поддержание: <b style="color:var(--ink);">'+Math.round(pl.maintenance)+' ккал</b></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">'+pl.rate+' · масса тела '+mm.lean.toFixed(1)+' кг · жиры '+fatText+'</div>';
   }
   document.getElementById('gAutoMode').onchange=refresh;
-  document.getElementById('gBodyFat').oninput=refresh;
   var mlInput=document.getElementById('gMonthlyLoss');if(mlInput)mlInput.oninput=refresh;
   refresh();
   document.getElementById('cancelBtn').onclick=closeModal;
   document.getElementById('ov').onclick=function(e){if(e.target.id==='ov')closeModal();};
   document.getElementById('saveBtn').onclick=function(){
-    var m=document.getElementById('gAutoMode').value, bf=Number(document.getElementById('gBodyFat').value);
+    var m=document.getElementById('gAutoMode').value;
     var ml=document.getElementById('gMonthlyLoss'), mf=document.getElementById('monthlyLossField');if(mf)mf.style.display=m==='customcut'?'block':'none';if(ml&&m==='customcut')goals.monthlyLossKg=Math.max(0.1,Number(ml.value)||0.1);
-    if(!isFinite(bf)||bf<3||bf>60){showToast('Укажи процент жира от 3 до 60');return;}
-    goals.autoFromWeight=true;goals.autoMode=m;goals.bodyFatPct=bf;goals.rule8020=false;
+    goals.autoFromWeight=true;goals.autoMode=m;goals.rule8020=false;
     var mlValue=document.getElementById('gMonthlyLoss');if(m==='customcut'){var monthly=Number(mlValue&&mlValue.value);if(!isFinite(monthly)||monthly<=0||monthly>15){showToast('Укажи снижение от 0,1 до 15 кг в месяц');return;}goals.monthlyLossKg=monthly;}
     var mk=parseFloat(document.getElementById('gMaint2').value);if(mk>0)goals.maintenanceKcal=mk;
     var p=autoGoalPlan(m), x=macrosFromDeficitPlan(p.kcal,m);

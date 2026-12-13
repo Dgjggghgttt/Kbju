@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 18.01">
+  <div class="app-build-tag" aria-label="Версия приложения 18.02">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 18.01</span>
+    <span class="app-build-version">ВЕРСИЯ 18.02</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -3979,6 +3979,23 @@ function bindWeekPairHandlers(){
 }
 
 
+function renderBodyCompCharts(){
+  var defs=[
+    ['bodyFatPct','Жир','%','3','60'],['bmrKcal','Основной обмен','ккал','500','5000'],['muscleKg','Мышечная масса','кг','10','150'],
+    ['bodyWaterPct','Вода','%','20','80'],['boneKg','Костная масса','кг','0.5','10'],['visceralFat','Висцеральный жир','уровень','1','30']
+  ];
+  var rows=(bodyCompLog||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
+  function chart(def){var key=def[0],data=rows.filter(function(x){return x[key]!=null&&isFinite(+x[key]);});
+    if(!data.length)return '<div class="card" style="padding:12px;"><b>'+def[1]+'</b><div class="empty" style="padding:10px 0;">Нет данных в истории</div></div>';
+    var vals=data.map(function(x){return +x[key];}),min=Math.min.apply(null,vals),max=Math.max.apply(null,vals),pad=(max-min)||Math.max(Math.abs(max)*.08,1);min-=pad*.18;max+=pad*.18;
+    var W=320,H=116,L=28,R=8,T=10,B=25,pts=data.map(function(x,i){var xx=data.length===1?W/2:L+i*(W-L-R)/(data.length-1), yy=T+(max-(+x[key]))/(max-min)*(H-T-B);return {x:xx,y:yy,v:x[key],d:x.date};});
+    var poly=pts.map(function(q){return q.x.toFixed(1)+','+q.y.toFixed(1)}).join(' ');
+    var circles=pts.map(function(q){return '<circle cx="'+q.x+'" cy="'+q.y+'" r="3.5" fill="var(--accent)"/><title>'+q.d+': '+q.v+' '+def[2]+'</title>';}).join('');
+    var last=data[data.length-1],first=data[0],delta=+(+last[key]-+first[key]).toFixed(key==='bmrKcal'?0:2),change=(delta>0?'+':'')+delta+' '+def[2];
+    return '<div class="card" style="padding:12px;margin-bottom:8px;"><div class="entry"><div class="name"><b>'+def[1]+'</b><div style="font-size:11px;color:var(--muted);">'+data.length+' измерений · '+fmtDateHuman(first.date)+' — '+fmtDateHuman(last.date)+'</div></div><div class="kcal">'+last[key]+' '+def[2]+'</div></div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:130px;display:block;overflow:visible" role="img" aria-label="График '+def[1]+'"><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="var(--line)"/><polyline points="'+poly+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'+circles+'<text x="'+L+'" y="'+(H-5)+'" font-size="9" fill="var(--muted)">'+fmtDateHuman(first.date)+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end" font-size="9" fill="var(--muted)">'+fmtDateHuman(last.date)+'</text></svg><div style="font-size:11px;color:var(--muted);">Изменение за период: '+change+'</div></div>';
+  }
+  return '<div class="section-title">Графики умных весов</div>'+defs.map(chart).join('');
+}
 function renderWeightTab(content, fab, append){
   const sorted = [...weightLog].sort(function(a,b){ return a.date.localeCompare(b.date); });
   var metricRows=(measureLog||[]).filter(function(m){return m.waist!=null;}).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
@@ -4136,15 +4153,16 @@ function renderWeightTab(content, fab, append){
     <div class="section-title">Динамика веса</div>${chart || '<div class="empty" style="padding:20px;">Добавь минимум 2 записи для графика</div>'}
     <div class="section-title">Показатели умных весов</div>
     <div class="card" style="margin-bottom:8px;">
-      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Ориентировочные значения для наблюдения за тенденцией. Точность отдельных измерений может колебаться.</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Ориентировочные значения для наблюдения за тенденцией. Точность отдельных измерений может колебаться. Пустые графики означают, что соответствующего показателя пока нет в данных.</div>
     </div>
+    ${renderBodyCompCharts()}
     <div class="card">${(function(){
       var a=(bodyCompLog||[]).slice().sort(function(x,y){return y.date.localeCompare(x.date);});
       if(!a.length)return '<div class="empty">Пока нет записей показателей весов</div>';
       return a.map(function(x,i){var parts=[];function delta(k,digits,unit){var prev=null;for(var j=i+1;j<a.length;j++){if(a[j][k]!=null){prev=a[j][k];break;}}if(prev==null||x[k]==null)return '';var d=+(x[k]-prev).toFixed(digits);return ' ('+(d>0?'+':'')+d+unit+')';}
         if(x.bodyFatPct!=null)parts.push('Жир '+x.bodyFatPct+'%'+delta('bodyFatPct',1,' п.п.'));
         if(x.bmrKcal!=null)parts.push('Обмен '+x.bmrKcal+' ккал'+delta('bmrKcal',0,' ккал'));
-        if(x.muscleKg!=null)parts.push('Мышцы '+x.muscleKg+' кг'+delta('muscleKg',1,' кг'));
+        if(x.muscleKg!=null)parts.push('Мышцы '+x.muscleKg+' кг'+delta('muscleKg',1,' кг'));if(x.bodyWaterPct!=null)parts.push('Вода '+x.bodyWaterPct+'%'+delta('bodyWaterPct',1,' п.п.'));if(x.boneKg!=null)parts.push('Кости '+x.boneKg+' кг'+delta('boneKg',1,' кг'));if(x.visceralFat!=null)parts.push('Висцеральный жир '+x.visceralFat+delta('visceralFat',0,''));
         return '<div class="entry"><div class="name">'+fmtDateHuman(x.date)+'<div style="font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4;">'+parts.join(' · ')+'</div></div><div style="display:flex;gap:8px;align-items:center;"><button class="wdel" data-bcedit="'+x.id+'">✎</button><button class="del" data-bcdel="'+x.id+'">✕</button></div></div>';
       }).join('');
     })()}</div>
@@ -5245,7 +5263,7 @@ async function exportCSV(){
     Object.keys(data.workouts||{}).sort().forEach(function(d){(data.workouts[d]||[]).forEach(function(x){rows.push(['Тренировка',d,v(x,'name'),v(x,'weight'),'','','','','',v(x,'sets'),Array.isArray(x.rirBySet)?x.rirBySet.join('/'):(x.rir==null?'':x.rir),(x.done?'выполнено':(x.planned?'план':''))+(x.note?' · '+x.note:'')]);});});
     (data.weightLog||[]).forEach(function(x){rows.push(['Вес',v(x,'date'),'Масса тела',v(x,'kg'),'','','','','','','','']);});
     (data.measureLog||[]).forEach(function(x){Object.keys(x||{}).forEach(function(k){if(k!=='date')rows.push(['Замеры',v(x,'date'),k,x[k],'','','','','','','','']);});});
-    (data.bodyCompLog||[]).forEach(function(x){rows.push(['Умные весы',v(x,'date'),'Жир, %',v(x,'bodyFatPct'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Основной обмен, ккал',v(x,'bmrKcal'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Мышечная масса, кг',v(x,'muscleKg'),'','','','','','','','']);});
+    (data.bodyCompLog||[]).forEach(function(x){rows.push(['Умные весы',v(x,'date'),'Жир, %',v(x,'bodyFatPct'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Основной обмен, ккал',v(x,'bmrKcal'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Мышечная масса, кг',v(x,'muscleKg'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Вода, %',v(x,'bodyWaterPct'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Костная масса, кг',v(x,'boneKg'),'','','','','','','','']);rows.push(['Умные весы',v(x,'date'),'Висцеральный жир',v(x,'visceralFat'),'','','','','','','','']);});
     Object.keys(data.bike||{}).sort().forEach(function(d){var b=data.bike[d]||{};rows.push(['Велотренажёр',d,'Дистанция, км',v(b,'km'),'','','','','','','',v(b,'kcal')+' ккал']);});
     Object.keys(data.dayCompleteness||{}).sort().forEach(function(d){rows.push(['Контроль дневника',d,'День заполнен полностью',data.dayCompleteness[d]?'да':'нет','','','','','','','','']);});
     (data.products||[]).forEach(function(x){rows.push(['Справочник продуктов','',v(x,'name')||v(x,'title'),'',v(x,'kcal'),v(x,'protein'),v(x,'fat'),v(x,'carbs'),v(x,'fiber'),'','','']);});
@@ -5301,7 +5319,7 @@ function importData(ev){
       if(data.waterLog!=null && (typeof data.waterLog!=='object'||Array.isArray(data.waterLog)))throw new Error('bad waterLog');
       if(data.equipmentConfig!=null && (typeof data.equipmentConfig!=='object'||Array.isArray(data.equipmentConfig)))throw new Error('bad equipmentConfig');
       if(data.weightLog) data.weightLog.forEach(function(w){if(!w || !isValidISODate(w.date) || !isFinite(+w.kg) || +w.kg<=0)throw new Error('bad weight');});
-      if(data.bodyCompLog) data.bodyCompLog.forEach(function(x){if(!x||!isValidISODate(x.date))throw new Error('bad body composition date');[['bodyFatPct',3,60],['bmrKcal',500,5000],['muscleKg',10,150]].forEach(function(k){if(x[k[0]]!=null&&(!isFinite(+x[k[0]])||+x[k[0]]<k[1]||+x[k[0]]>k[2]))throw new Error('bad body composition '+k[0]);});});
+      if(data.bodyCompLog) data.bodyCompLog.forEach(function(x){if(!x||!isValidISODate(x.date))throw new Error('bad body composition date');[['bodyFatPct',3,60],['bmrKcal',500,5000],['muscleKg',10,150],['bodyWaterPct',20,80],['boneKg',0.5,10],['visceralFat',1,30]].forEach(function(k){if(x[k[0]]!=null&&(!isFinite(+x[k[0]])||+x[k[0]]<k[1]||+x[k[0]]>k[2]))throw new Error('bad body composition '+k[0]);});});
       if(data.diary) Object.keys(data.diary).forEach(function(d){(data.diary[d]||[]).forEach(function(e){
         if(!e || typeof e!=='object' || Array.isArray(e))throw new Error('bad diary row');
         ['grams','kcal','protein','fat','carbs','fiber'].forEach(function(k){if(e[k]!=null && (!isFinite(+e[k]) || +e[k]<0))throw new Error('bad diary macro');});
@@ -6062,19 +6080,19 @@ function openMeasureTips(){
 
 function openBodyCompForm(existing){
   var root=document.getElementById('modalRoot'),d0=existing?existing.date:todayStr();
-  root.innerHTML='<div class="overlay" id="ov"><div class="sheet"><h2>Показатели умных весов</h2><div class="field"><label>Дата измерения</label><input id="bcDate" type="date" value="'+d0+'"></div><div class="field"><label>Жир, %</label><input id="bcFat" type="number" min="3" max="60" step="0.1" inputmode="decimal" placeholder="20.7" value="'+(existing&&existing.bodyFatPct!=null?existing.bodyFatPct:'')+'"></div><div class="field"><label>Основной обмен, ккал/сутки</label><input id="bcBmr" type="number" min="500" max="5000" step="1" inputmode="numeric" placeholder="1650" value="'+(existing&&existing.bmrKcal!=null?existing.bmrKcal:'')+'"></div><div class="field"><label>Мышечная масса, кг</label><input id="bcMuscle" type="number" min="10" max="150" step="0.1" inputmode="decimal" placeholder="55.0" value="'+(existing&&existing.muscleKg!=null?existing.muscleKg:'')+'"></div><div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Вноси данные с весов как есть. Они нужны для динамики, а не для точного определения состава тела.</div><div class="sheet-actions"><button class="btn ghost" id="cancelBtn">Отмена</button><button class="btn primary" id="saveBtn">Сохранить</button></div></div></div>';
+  root.innerHTML='<div class="overlay" id="ov"><div class="sheet"><h2>Показатели умных весов</h2><div class="field"><label>Дата измерения</label><input id="bcDate" type="date" value="'+d0+'"></div><div class="field"><label>Жир, %</label><input id="bcFat" type="number" min="3" max="60" step="0.1" inputmode="decimal" placeholder="20.7" value="'+(existing&&existing.bodyFatPct!=null?existing.bodyFatPct:'')+'"></div><div class="field"><label>Основной обмен, ккал/сутки</label><input id="bcBmr" type="number" min="500" max="5000" step="1" inputmode="numeric" placeholder="1650" value="'+(existing&&existing.bmrKcal!=null?existing.bmrKcal:'')+'"></div><div class="field"><label>Мышечная масса, кг</label><input id="bcMuscle" type="number" min="10" max="150" step="0.1" inputmode="decimal" placeholder="55.0" value="'+(existing&&existing.muscleKg!=null?existing.muscleKg:'')+'"></div><div class="field"><label>Вода, %</label><input id="bcWater" type="number" min="20" max="80" step="0.1" value="'+(existing&&existing.bodyWaterPct!=null?existing.bodyWaterPct:'')+'"></div><div class="field"><label>Костная масса, кг</label><input id="bcBone" type="number" min="0.5" max="10" step="0.1" value="'+(existing&&existing.boneKg!=null?existing.boneKg:'')+'"></div><div class="field"><label>Висцеральный жир</label><input id="bcVisceral" type="number" min="1" max="30" step="1" value="'+(existing&&existing.visceralFat!=null?existing.visceralFat:'')+'"></div><div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Вноси данные с весов как есть. Они нужны для динамики, а не для точного определения состава тела.</div><div class="sheet-actions"><button class="btn ghost" id="cancelBtn">Отмена</button><button class="btn primary" id="saveBtn">Сохранить</button></div></div></div>';
   document.getElementById('cancelBtn').onclick=closeModal;document.getElementById('ov').onclick=function(e){if(e.target.id==='ov')closeModal();};
   document.getElementById('saveBtn').onclick=function(){
     var date=document.getElementById('bcDate').value;
     function val(id){var v=numInput(document.getElementById(id).value);return isFinite(v)?v:null;}
-    var fat=val('bcFat'),bmr=val('bcBmr'),muscle=val('bcMuscle');
+    var fat=val('bcFat'),bmr=val('bcBmr'),muscle=val('bcMuscle'),water=val('bcWater'),bone=val('bcBone'),visceral=val('bcVisceral');
     if(!isValidISODate(date)){showToast('Укажи корректную дату');return;}
-    if(fat==null&&bmr==null&&muscle==null){showToast('Введи хотя бы один показатель');return;}
+    if(fat==null&&bmr==null&&muscle==null&&water==null&&bone==null&&visceral==null){showToast('Введи хотя бы один показатель');return;}
     if(fat!=null&&(fat<3||fat>60)){showToast('Процент жира: допустимо 3–60');return;}
     if(bmr!=null&&(bmr<500||bmr>5000)){showToast('Основной обмен: допустимо 500–5000 ккал');return;}
-    if(muscle!=null&&(muscle<10||muscle>150)){showToast('Мышечная масса: допустимо 10–150 кг');return;}
+    if(muscle!=null&&(muscle<10||muscle>150)){showToast('Мышечная масса: допустимо 10–150 кг');return;}if(water!=null&&(water<20||water>80)){showToast('Вода: допустимо 20–80%');return;}if(bone!=null&&(bone<0.5||bone>10)){showToast('Костная масса: допустимо 0,5–10 кг');return;}if(visceral!=null&&(visceral<1||visceral>30)){showToast('Висцеральный жир: допустимо 1–30');return;}
     bodyCompLog=bodyCompLog.filter(function(x){return x.date!==date;});
-    bodyCompLog.push({id:uid(),date:date,bodyFatPct:fat,bmrKcal:bmr,muscleKg:muscle});
+    bodyCompLog.push({id:uid(),date:date,bodyFatPct:fat,bmrKcal:bmr,muscleKg:muscle,bodyWaterPct:water,boneKg:bone,visceralFat:visceral});
     bodyCompLog.sort(function(a,b){return a.date.localeCompare(b.date);});sSet('bodyCompLog',bodyCompLog);closeModal();render();
   };
 }

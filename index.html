@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 18.03">
+  <div class="app-build-tag" aria-label="Версия приложения 18.04">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 18.03</span>
+    <span class="app-build-version">ВЕРСИЯ 18.04</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -3979,41 +3979,40 @@ function bindWeekPairHandlers(){
 }
 
 
+var selectedBodyMetric = 'bodyFatPct';
+function bodyMetricDefs(){return [
+ {key:'bodyFatPct',title:'Жир',unit:'%',color:'#E58B62',precision:1},
+ {key:'muscleKg',title:'Мышцы',unit:'кг',color:'#4E9B83',precision:2},
+ {key:'bodyWaterPct',title:'Вода',unit:'%',color:'#5798C8',precision:1},
+ {key:'visceralFat',title:'Висцеральный жир',unit:'ур.',color:'#C18BCE',precision:0},
+ {key:'bmrKcal',title:'Обмен',unit:'ккал',color:'#D0A34D',precision:0},
+ {key:'boneKg',title:'Кости',unit:'кг',color:'#8994A6',precision:2}
+];}
 function renderBodyCompCharts(){
-  var defs=[
-    {key:'bodyFatPct',title:'Жировая масса',short:'Жир',unit:'%',color:'#E58B62',precision:1,featured:true,desc:'Главный ориентир композиции тела'},
-    {key:'muscleKg',title:'Мышечная масса',short:'Мышцы',unit:'кг',color:'#4E9B83',precision:2,desc:'Оценка весов'},
-    {key:'bodyWaterPct',title:'Вода',short:'Вода',unit:'%',color:'#5798C8',precision:1},
-    {key:'visceralFat',title:'Висцеральный жир',short:'Висцеральный жир',unit:'ур.',color:'#C18BCE',precision:1},
-    {key:'bmrKcal',title:'Основной обмен',short:'Обмен',unit:'ккал',color:'#D0A34D',precision:0},
-    {key:'boneKg',title:'Костная масса',short:'Кости',unit:'кг',color:'#8994A6',precision:2}
-  ];
-  var rows=(bodyCompLog||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
-  function metricCard(def){
-    var data=rows.filter(function(x){return x[def.key]!=null&&isFinite(+x[def.key]);});
-    var cls=def.featured?'body-chart-card body-chart-featured':'body-chart-card';
-    if(!data.length)return '<div class="'+cls+'"><div class="body-chart-head"><div><div class="body-chart-title">'+def.title+'</div><div class="body-chart-sub">'+(def.desc||'История измерений')+'</div></div><span class="body-chart-empty-mark">—</span></div><div class="body-chart-no-data">Пока нет измерений</div></div>';
-    var vals=data.map(function(x){return +x[def.key];}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),span=hi-lo;
-    var pad=span===0?Math.max(Math.abs(hi)*.035,.5):span*.22;
-    var min=lo-pad,max=hi+pad,W=def.featured?340:300,H=def.featured?132:94,L=8,R=8,T=12,B=12;
-    var pts=data.map(function(x,i){var xx=data.length===1?W/2:L+i*(W-L-R)/(data.length-1),yy=T+(max-(+x[def.key]))/(max-min)*(H-T-B);return{x:xx,y:yy,v:+x[def.key],d:x.date};});
-    var line=pts.map(function(q){return q.x.toFixed(1)+','+q.y.toFixed(1)}).join(' ');
-    var area='M '+pts[0].x+' '+(H-B)+' L '+pts.map(function(q){return q.x.toFixed(1)+' '+q.y.toFixed(1)}).join(' L ')+' L '+pts[pts.length-1].x+' '+(H-B)+' Z';
-    var last=data[data.length-1],first=data[0],delta=+(+last[def.key]-+first[def.key]).toFixed(def.precision),sign=delta>0?'+':'';
-    var trend=delta===0?'без изменений':(sign+delta.toLocaleString('ru-RU')+' '+def.unit);
-    var trendClass=def.key==='bodyFatPct'?(delta<0?'good':delta>0?'bad':'neutral'):(delta>0?'good':delta<0?'bad':'neutral');
-    var latest=(+last[def.key]).toLocaleString('ru-RU',{minimumFractionDigits:def.precision,maximumFractionDigits:def.precision});
-    var gradient='bodyGrad_'+def.key;
-    var svg='<svg viewBox="0 0 '+W+' '+H+'" class="body-chart-svg" preserveAspectRatio="none" aria-label="'+def.title+'">'+
-      '<defs><linearGradient id="'+gradient+'" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="'+def.color+'" stop-opacity=".24"/><stop offset="100%" stop-color="'+def.color+'" stop-opacity="0"/></linearGradient></defs>'+
-      '<line x1="0" y1="'+(T+12)+'" x2="'+W+'" y2="'+(T+12)+'" class="body-chart-gridline"/><line x1="0" y1="'+((H+B)/2)+'" x2="'+W+'" y2="'+((H+B)/2)+'" class="body-chart-gridline"/>'+
-      '<path d="'+area+'" fill="url(#'+gradient+')"/><polyline points="'+line+'" fill="none" stroke="'+def.color+'" stroke-width="'+(def.featured?3.2:2.7)+'" stroke-linecap="round" stroke-linejoin="round"/>'+
-      '<circle cx="'+pts[pts.length-1].x+'" cy="'+pts[pts.length-1].y+'" r="'+(def.featured?5:4.2)+'" fill="'+def.color+'" stroke="var(--surface)" stroke-width="2.5"/></svg>';
-    return '<div class="'+cls+'" style="--metric-color:'+def.color+'"><div class="body-chart-head"><div><div class="body-chart-title">'+def.title+'</div><div class="body-chart-sub">'+(def.desc||data.length+' измерений')+'</div></div><div class="body-chart-value">'+latest+'<small>'+def.unit+'</small></div></div>'+svg+'<div class="body-chart-foot"><span>'+fmtDateHuman(first.date)+' — '+fmtDateHuman(last.date)+'</span><span class="body-chart-change '+trendClass+'">'+trend+'</span></div></div>';
-  }
-  var style='<style>.body-chart-dashboard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 16px}.body-chart-card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:13px 13px 11px;box-shadow:0 3px 14px rgba(20,30,45,.045);overflow:hidden}.body-chart-featured{grid-column:1/-1;padding:16px 16px 12px}.body-chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.body-chart-title{font-size:14px;font-weight:750;letter-spacing:-.2px}.body-chart-featured .body-chart-title{font-size:16px}.body-chart-sub{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.35}.body-chart-value{font-size:19px;font-weight:800;letter-spacing:-.5px;white-space:nowrap;color:var(--ink)}.body-chart-featured .body-chart-value{font-size:27px}.body-chart-value small{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px;letter-spacing:0}.body-chart-svg{width:100%;height:90px;display:block;margin:8px 0 1px;overflow:visible}.body-chart-featured .body-chart-svg{height:132px;margin-top:12px}.body-chart-gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5;opacity:.8}.body-chart-foot{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;color:var(--muted);margin-top:5px}.body-chart-change{font-weight:750;white-space:nowrap}.body-chart-change.good{color:#329477}.body-chart-change.bad{color:#D17B65}.body-chart-change.neutral{color:var(--muted)}.body-chart-empty-mark{font-size:20px;color:var(--muted)}.body-chart-no-data{font-size:11px;color:var(--muted);padding:22px 0 10px}.body-chart-featured .body-chart-no-data{padding:30px 0 18px}@media(max-width:360px){.body-chart-dashboard{gap:7px}.body-chart-card{padding:11px 10px}.body-chart-title{font-size:12px}.body-chart-value{font-size:16px}.body-chart-foot{font-size:9px}}</style>';
-  return '<div class="section-title" style="margin-top:18px;">Состав тела · аналитика</div>'+style+'<div class="body-chart-dashboard">'+defs.map(metricCard).join('')+'</div>';
+ var defs=bodyMetricDefs(),rows=(bodyCompLog||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
+ var available=defs.filter(function(d){return rows.some(function(r){return r[d.key]!=null&&isFinite(+r[d.key]);});});
+ var selected=defs.find(function(d){return d.key===selectedBodyMetric;})||defs[0];
+ var data=rows.filter(function(r){return r[selected.key]!=null&&isFinite(+r[selected.key]);});
+ var latest=data.length?data[data.length-1][selected.key]:null;
+ var buttons=defs.map(function(d){var has=rows.some(function(r){return r[d.key]!=null&&isFinite(+r[d.key]);});return '<button type="button" class="metric-chip '+(d.key===selected.key?'active':'')+'" data-metric="'+d.key+'" '+(!has?'disabled':'')+' style="--metric-color:'+d.color+'">'+d.title+'</button>';}).join('');
+ var detail='<div class="metric-overlay-tools"><div class="metric-chip-row">'+buttons+'</div><div class="metric-overlay-note">Выбери показатель — его тренд наложится на график веса. Нажми на график показателя для подробного просмотра.</div><div class="metric-overlay-current"><span>'+selected.title+'</span><b>'+(latest==null?'Нет данных':(+latest).toLocaleString('ru-RU',{maximumFractionDigits:selected.precision})+' '+selected.unit)+'</b></div></div>';
+ return '<style>.metric-overlay-tools{margin:8px 0 16px;padding:13px;background:var(--surface);border:1px solid var(--line);border-radius:16px}.metric-chip-row{display:flex;gap:7px;flex-wrap:wrap}.metric-chip{border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);padding:8px 12px;font-size:12px;font-weight:650}.metric-chip.active{background:var(--metric-color);border-color:var(--metric-color);color:#fff}.metric-chip:disabled{opacity:.35}.metric-overlay-note{font-size:11px;color:var(--muted);line-height:1.4;margin-top:9px}.metric-overlay-current{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted)}.metric-overlay-current b{font-size:17px;color:var(--ink)}.metric-detail-backdrop{position:fixed;inset:0;background:rgba(8,14,24,.62);z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px}.metric-detail-sheet{width:100%;max-width:620px;max-height:92dvh;overflow:auto;background:var(--surface);color:var(--ink);border-radius:24px 24px 16px 16px;padding:18px 16px 24px;box-shadow:0 12px 50px #0005}.metric-detail-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.metric-detail-close{border:0;border-radius:50%;width:36px;height:36px;background:var(--bg);color:var(--ink);font-size:22px}.metric-detail-svg{width:100%;height:260px;display:block;margin:10px 0}.metric-detail-table{width:100%;border-collapse:collapse;font-size:13px}.metric-detail-table td{padding:9px 4px;border-bottom:1px solid var(--line)}.metric-detail-table td:last-child{text-align:right;font-weight:700}@media(min-width:650px){.metric-detail-backdrop{align-items:center}.metric-detail-sheet{border-radius:24px}}</style>'+detail;
 }
+function showBodyMetricDetail(key){
+ var def=bodyMetricDefs().find(function(d){return d.key===key;});if(!def)return;
+ var rows=(bodyCompLog||[]).filter(function(r){return r[ key ]!=null&&isFinite(+r[key]);}).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
+ if(!rows.length)return;
+ var vals=rows.map(function(r){return +r[key];}),lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals),span=hi-lo||Math.max(Math.abs(hi)*.04,.5),min=lo-span*.22,max=hi+span*.22,W=700,H=260,L=48,R=22,T=26,B=38;
+ var pts=rows.map(function(r,i){return{x:L+(rows.length===1?.5:i/(rows.length-1))*(W-L-R),y:T+(max-(+r[key]))/(max-min)*(H-T-B),v:+r[key],date:r.date};});
+ var path='';pts.forEach(function(q,i){if(i===0)path+='M'+q.x+','+q.y;else{var prev=pts[i-1],mx=(prev.x+q.x)/2;path+=' Q'+mx+','+prev.y+' '+mx+','+((prev.y+q.y)/2)+' T'+q.x+','+q.y;}});
+ var dots=pts.map(function(q){return '<circle cx="'+q.x+'" cy="'+q.y+'" r="4" fill="'+def.color+'"/><text x="'+q.x+'" y="'+Math.max(14,q.y-11)+'" font-size="12" font-weight="700" text-anchor="middle" fill="var(--ink)">'+q.v.toLocaleString('ru-RU',{maximumFractionDigits:def.precision})+'</text>';}).join('');
+ var svg='<svg class="metric-detail-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none"><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="var(--line)"/><line x1="'+L+'" y1="'+T+'" x2="'+L+'" y2="'+(H-B)+'" stroke="var(--line)"/><path d="'+path+'" fill="none" stroke="'+def.color+'" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+dots+'<text x="'+L+'" y="'+(H-8)+'" font-size="11" fill="var(--muted)">'+fmtDateHuman(rows[0].date)+'</text><text x="'+(W-R)+'" y="'+(H-8)+'" font-size="11" text-anchor="end" fill="var(--muted)">'+fmtDateHuman(rows[rows.length-1].date)+'</text></svg>';
+ var table=rows.slice().reverse().map(function(r){return '<tr><td>'+fmtDateHuman(r.date)+'</td><td>'+(+r[key]).toLocaleString('ru-RU',{maximumFractionDigits:def.precision})+' '+def.unit+'</td></tr>';}).join('');
+ var el=document.createElement('div');el.className='metric-detail-backdrop';el.innerHTML='<div class="metric-detail-sheet"><div class="metric-detail-head"><div><div style="font-size:19px;font-weight:800">'+def.title+'</div><div style="font-size:12px;color:var(--muted)">Подробная история · '+rows.length+' измерений</div></div><button class="metric-detail-close" aria-label="Закрыть">×</button></div>'+svg+'<table class="metric-detail-table">'+table+'</table></div>';
+ el.addEventListener('click',function(e){if(e.target===el||e.target.closest('.metric-detail-close'))el.remove();});document.body.appendChild(el);
+}
+if(!window._bodyMetricDelegation){window._bodyMetricDelegation=true;document.addEventListener('click',function(e){var b=e.target.closest('[data-metric]');if(b&&!b.disabled){selectedBodyMetric=b.getAttribute('data-metric');render();return;}var g=e.target.closest('[data-metric-detail]');if(g)showBodyMetricDetail(g.getAttribute('data-metric-detail'));});}
+
 function renderWeightTab(content, fab, append){
   const sorted = [...weightLog].sort(function(a,b){ return a.date.localeCompare(b.date); });
   var metricRows=(measureLog||[]).filter(function(m){return m.waist!=null;}).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
@@ -4064,9 +4063,13 @@ function renderWeightTab(content, fab, append){
     // Фактическая линия, скользящее среднее за 7 календарных дней и линейный тренд.
     var pathD = '', smoothPathD='', trendPathD='';
     var smoothPts=ptsData.map(function(w,i){var cutoff=shiftDate(w.date,-6),slice=ptsData.filter(function(x){return x.date>=cutoff&&x.date<=w.date;}),avg=slice.reduce(function(a,x){return a+(+x.kg||0);},0)/Math.max(1,slice.length);return {date:w.date,kg:avg};});
-    for(var i=0;i<ptsData.length;i++){var p=xy(ptsData[i]);pathD+=(i===0?'M':'L')+p.x.toFixed(1)+','+p.y.toFixed(1);var sp=xy(smoothPts[i]);smoothPathD+=(i===0?'M':'L')+sp.x.toFixed(1)+','+sp.y.toFixed(1);}
+    var smoothXY=[];for(var i=0;i<ptsData.length;i++){var p=xy(ptsData[i]);pathD+=(i===0?'M':'L')+p.x.toFixed(1)+','+p.y.toFixed(1);smoothXY.push(xy(smoothPts[i]));}if(smoothXY.length){smoothPathD='M'+smoothXY[0].x.toFixed(1)+','+smoothXY[0].y.toFixed(1);for(var si=1;si<smoothXY.length;si++){var midX=(smoothXY[si-1].x+smoothXY[si].x)/2,midY=(smoothXY[si-1].y+smoothXY[si].y)/2;smoothPathD+=' Q'+smoothXY[si-1].x.toFixed(1)+','+smoothXY[si-1].y.toFixed(1)+' '+midX.toFixed(1)+','+midY.toFixed(1);}var sl=smoothXY[smoothXY.length-1];smoothPathD+=' T'+sl.x.toFixed(1)+','+sl.y.toFixed(1);}
     var xs=ptsData.map(function(w){return dateToMs(w.date)/86400000;}),ys=ptsData.map(function(w){return +w.kg||0;}),xm=xs.reduce(function(a,x){return a+x;},0)/xs.length,ym=ys.reduce(function(a,y){return a+y;},0)/ys.length,den=xs.reduce(function(a,x){return a+Math.pow(x-xm,2);},0),slope=den?xs.reduce(function(a,x,i){return a+(x-xm)*(ys[i]-ym);},0)/den:0,inter=ym-slope*xm;
     var trStart={date:ptsData[0].date,kg:inter+slope*xs[0]},trEnd={date:ptsData[ptsData.length-1].date,kg:inter+slope*xs[xs.length-1]};var tr1=xy(trStart),tr2=xy(trEnd);trendPathD='M'+tr1.x.toFixed(1)+','+tr1.y.toFixed(1)+'L'+tr2.x.toFixed(1)+','+tr2.y.toFixed(1);
+    var metricDef=bodyMetricDefs().find(function(d){return d.key===selectedBodyMetric;});
+    var metricRows=(bodyCompLog||[]).filter(function(r){return r[ selectedBodyMetric ]!=null&&isFinite(+r[selectedBodyMetric])&&r.date>=ptsData[0].date&&r.date<=ptsData[ptsData.length-1].date;}).sort(function(a,b){return a.date.localeCompare(b.date);});
+    var overlayPath='';
+    if(metricDef&&metricRows.length>=2){var mv=metricRows.map(function(r){return +r[selectedBodyMetric];}),mlo=Math.min.apply(null,mv),mhi=Math.max.apply(null,mv),mspan=mhi-mlo||Math.max(Math.abs(mhi)*.04,.5);metricRows.forEach(function(r,i){var xx=padL+((dateToMs(r.date)-t0)/tSpan)*(W-padL-padR),norm=(+r[selectedBodyMetric]-mlo)/mspan,yy=padT+(1-norm)*(H-padT-padB);overlayPath+=(i===0?'M':'L')+xx.toFixed(1)+','+yy.toFixed(1);});}
     var overallDelta = ptsData[ptsData.length-1].kg - ptsData[0].kg;
     var lineColor = overallDelta > 0.05 ? '#c45c4a' : (overallDelta < -0.05 ? '#3c6e47' : '#8a8a7d');
 
@@ -4086,10 +4089,9 @@ function renderWeightTab(content, fab, append){
         '<div style="font-size:12px;color:var(--muted);">'+fmtDateHuman(ptsData[0].date)+' → '+fmtDateHuman(ptsData[ptsData.length-1].date)+'</div>'+
         '<div style="font-size:18px;font-weight:700;color:'+deltaColor.replace('var(--red)','#c45c4a').replace('var(--green)','#3c6e47').replace('var(--muted)','#8a8a7d')+';">'+deltaStr+'</div>'+
       '</div>'+
-      '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">за '+daysSpan+' дн. · '+ptsData[0].kg+' → '+ptsData[ptsData.length-1].kg+' кг</div><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">Тонкая линия — ежедневные замеры · толстая — сглаживание · пунктир — общий тренд</div>'+
-      '<svg class="chart" viewBox="0 0 '+W+' '+H+'" style="height:160px;">'+
-        '<path d="'+pathD+'" fill="none" stroke="'+lineColor+'" stroke-opacity=".28" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="'+smoothPathD+'" fill="none" stroke="'+lineColor+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="'+trendPathD+'" fill="none" stroke="#a3792f" stroke-width="1.8" stroke-dasharray="5 4"/>'+
-        '<text x="'+startP.x+'" y="'+(startP.y-6)+'" font-size="10" fill="#8a8a7d" text-anchor="middle" font-family="system-ui">'+startLbl+'</text>'+
+      '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">за '+daysSpan+' дн. · '+ptsData[0].kg+' → '+ptsData[ptsData.length-1].kg+' кг</div><div style="font-size:10px;color:var(--muted);margin-bottom:4px;">Толстая — сглаженный вес · пунктир — общий тренд · цветная — выбранный показатель (нормированная шкала)</div>'+
+      '<svg class="chart" data-metric-detail="'+selectedBodyMetric+'" viewBox="0 0 '+W+' '+H+'" style="height:160px;">'+
+        '<path d="'+pathD+'" fill="none" stroke="'+lineColor+'" stroke-opacity=".20" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="'+smoothPathD+'" fill="none" stroke="'+lineColor+'" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="'+trendPathD+'" fill="none" stroke="#a3792f" stroke-width="1.5" stroke-dasharray="5 4"/>'+(overlayPath?'<path d="'+overlayPath+'" fill="none" stroke="'+metricDef.color+'" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 3"/>':'')+'<text x="'+startP.x+'" y="'+(startP.y-6)+'" font-size="10" fill="#8a8a7d" text-anchor="middle" font-family="system-ui">'+startLbl+'</text>'+
         '<text x="'+endP.x+'" y="'+(endP.y-6)+'" font-size="10" fill="#8a8a7d" text-anchor="middle" font-family="system-ui">'+endLbl+'</text>'+
         '<text x="'+padL+'" y="'+(H-4)+'" font-size="9" fill="#8a8a7d" font-family="system-ui">'+dateStart+'</text>'+
         '<text x="'+(W-padR)+'" y="'+(H-4)+'" font-size="9" fill="#8a8a7d" font-family="system-ui" text-anchor="end">'+dateEnd+'</text>'+
@@ -4168,19 +4170,16 @@ function renderWeightTab(content, fab, append){
       </div>
       <div id="periodResult" style="margin-top:12px;"></div>
     </div>
-    <div class="section-title">Динамика веса</div>${chart || '<div class="empty" style="padding:20px;">Добавь минимум 2 записи для графика</div>'}
-    <div class="section-title">Показатели умных весов</div>
-    <div class="card" style="margin-bottom:8px;">
-      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Ориентировочные значения для наблюдения за тенденцией. Точность отдельных измерений может колебаться. Пустые графики означают, что соответствующего показателя пока нет в данных.</div>
-    </div>
-    ${renderBodyCompCharts()}
+    <div class="section-title">Динамика веса и состава тела</div>${renderBodyCompCharts()}${chart || '<div class="empty" style="padding:20px;">Добавь минимум 2 записи для графика</div>'}
+    <div class="section-title">История измерений умных весов</div>
+    
     <div class="card">${(function(){
       var a=(bodyCompLog||[]).slice().sort(function(x,y){return y.date.localeCompare(x.date);});
       if(!a.length)return '<div class="empty">Пока нет записей показателей весов</div>';
       return a.map(function(x,i){var parts=[];function delta(k,digits,unit){var prev=null;for(var j=i+1;j<a.length;j++){if(a[j][k]!=null){prev=a[j][k];break;}}if(prev==null||x[k]==null)return '';var d=+(x[k]-prev).toFixed(digits);return ' ('+(d>0?'+':'')+d+unit+')';}
-        if(x.bodyFatPct!=null)parts.push('Жир '+x.bodyFatPct+'%'+delta('bodyFatPct',1,' п.п.'));
-        if(x.bmrKcal!=null)parts.push('Обмен '+x.bmrKcal+' ккал'+delta('bmrKcal',0,' ккал'));
-        if(x.muscleKg!=null)parts.push('Мышцы '+x.muscleKg+' кг'+delta('muscleKg',1,' кг'));if(x.bodyWaterPct!=null)parts.push('Вода '+x.bodyWaterPct+'%'+delta('bodyWaterPct',1,' п.п.'));if(x.boneKg!=null)parts.push('Кости '+x.boneKg+' кг'+delta('boneKg',1,' кг'));if(x.visceralFat!=null)parts.push('Висцеральный жир '+x.visceralFat+delta('visceralFat',0,''));
+        if(x.bodyFatPct!=null)parts.push('Жир '+x.bodyFatPct+'%');
+        if(x.bmrKcal!=null)parts.push('Обмен '+x.bmrKcal+' ккал');
+        if(x.muscleKg!=null)parts.push('Мышцы '+x.muscleKg+' кг');if(x.bodyWaterPct!=null)parts.push('Вода '+x.bodyWaterPct+'%');if(x.boneKg!=null)parts.push('Кости '+x.boneKg+' кг');if(x.visceralFat!=null)parts.push('Висцеральный жир '+x.visceralFat);
         return '<div class="entry"><div class="name">'+fmtDateHuman(x.date)+'<div style="font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4;">'+parts.join(' · ')+'</div></div><div style="display:flex;gap:8px;align-items:center;"><button class="wdel" data-bcedit="'+x.id+'">✎</button><button class="del" data-bcdel="'+x.id+'">✕</button></div></div>';
       }).join('');
     })()}</div>

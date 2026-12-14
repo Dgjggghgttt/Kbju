@@ -2918,8 +2918,6 @@ var _rotMigDone=false;
 function rotationMigrate(){
   if(_rotMigDone||!_idbReady)return;_rotMigDone=true;
   try{
-    if(sGet('rotationMig1',false))return;
-    sSet('rotationMig1',true);
     var D='2026-12-13',rows=getWorkouts(shiftDate(D,1))||[],sh=sGet('rotationShifts',[]);
     if(rows.some(function(w){return w&&w.movedFrom===D;})&&!(Array.isArray(sh)&&sh.some(function(x){return x&&x.from===D;}))){
       shiftWorkoutSchedule(D,true);showToast('Расписание сдвинуто на день');
@@ -5255,7 +5253,8 @@ function collectAllData(){
     recoveryLog: sGet('recoveryLog', {}),
     sexActivityLog: sGet('sexActivityLog', {}),
     smartCarbBudget: sGet('smartCarbBudget', true),
-    exerciseTechniqueNotes: sGet('exerciseTechniqueNotes', {})
+    exerciseTechniqueNotes: sGet('exerciseTechniqueNotes', {}),
+    rotationShifts: sGet('rotationShifts', [])
   };
 }
 
@@ -5338,7 +5337,7 @@ function importData(ev){
   reader.onload = async function(){
     try{
       var data = JSON.parse(reader.result);
-      if(!data || typeof data !== 'object' || Array.isArray(data) || (data.version!=null && (!Number.isFinite(+data.version) || +data.version>13))) throw new Error('bad backup');
+      if(!data || typeof data !== 'object' || Array.isArray(data) || (data.version!=null && (!Number.isFinite(+data.version) || +data.version>14))) throw new Error('bad backup');
       var arrayKeys = ['products','weightLog','measureLog','bodyCompLog','favorites','exercises','mealTemplates','trainingSessions'];
       arrayKeys.forEach(function(k){ if(data[k] != null && !Array.isArray(data[k])) throw new Error('bad '+k); });
       ['diary','workouts','bike','goals','waterLog','equipmentConfig','creatineLog','trainingDays','mealPlan','shopChecked','inventory','dayCompleteness','dayTemplate','recovery','muscleVolumeTargets','exerciseTechniqueNotes'].forEach(function(k){
@@ -5415,7 +5414,7 @@ function importData(ev){
         if(data.muscleVolumeTargets){sSet('muscleVolumeTargets',data.muscleVolumeTargets);}
         if(data.planCustom){Object.keys(data.planCustom).forEach(function(d){if(isValidISODate(d)&&data.planCustom[d])sSet('planCustom:'+d,1);});}
         if(data.recovery){Object.keys(data.recovery).forEach(function(d){if(isValidISODate(d))sSet('recovery:'+d,data.recovery[d]);});}
-        ['sleepLog','recoveryLog','sexActivityLog','smartCarbBudget','exerciseTechniqueNotes'].forEach(function(k){if(data[k]!=null)sSet(k,data[k]);});
+        ['sleepLog','recoveryLog','sexActivityLog','smartCarbBudget','exerciseTechniqueNotes','rotationShifts'].forEach(function(k){if(data[k]!=null)sSet(k,data[k]);});
       if(data.mealPlan){mealPlan=data.mealPlan;sSet('mealPlan',mealPlan);} if(Array.isArray(data.mealTemplates)){mealTemplates=data.mealTemplates;sSet('mealTemplates',mealTemplates);}
         if(data.shopChecked){shopChecked=data.shopChecked;sSet('shopChecked',shopChecked);}
         if(data.inventory){inventory=data.inventory;sSet('inventory',inventory);}

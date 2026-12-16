@@ -214,10 +214,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 18.04">
+  <div class="app-build-tag" aria-label="Версия приложения 18.06">
     <span class="app-build-name">КБЖУ · ДНЕВНИК</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 18.05</span>
+    <span class="app-build-version">ВЕРСИЯ 18.06</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -4797,7 +4797,7 @@ V14.auto=function(){var t=todayStr();if(!goals.autoBreak||goals._brkChk===t)retu
 V14.plateau=function(){var t=todayStr(),a=V14.avgW(shiftDate(t,-14),t),b=V14.avgW(shiftDate(t,-29),shiftDate(t,-15)),w=V14.win(0,14),m=V14.maint();if(a==null||b==null)return V14.card('Стагнация веса','Нужно минимум по 3 взвешивания за последние 14 и предыдущие 14 дней.');
 var d=a-b,pl=Math.abs(d)<0.25&&w.avg&&m&&w.avg<m-150;return V14.card('Стагнация веса',V14.row('Средний вес 14 дн. vs предыдущие 14',a.toFixed(1)+' vs '+b.toFixed(1)+' кг')+(pl?'<div style="margin-top:4px;"><b>Плато при дефиците.</b> Что делать: 1) проверь точность учёта (блок ниже); 2) неделя строгого взвешивания еды; 3) +2000 шагов в день; 4) при 8+ неделях дефицита — диет-брейк.</div>':'<div>Плато не обнаружено.</div>'));};
 /* 4. История оценки поддержки */
-V14.maintHistBody=function(){var rows=[],mx=0;for(var k=35;k>=0;k-=7){var w=V14.win(k,28);if(w.days>=20&&w.slope!=null){var v=Math.round(w.avg-w.slope*7700);rows.push({d:w.end,v:v});mx=Math.max(mx,v);}}
+V14.maintHistBody=function(){var rows=[],mx=0;for(var k=35;k>=0;k-=7){var w=V14.win(k,28);if(w.days>=20&&w.slope!=null){var v=Math.round(w.avg-w.slope*7700*V15.dens(shiftDate(w.end,-29),w.end,w.slope));rows.push({d:w.end,v:v});mx=Math.max(mx,v);}}
 if(rows.length<2)return '<div style="margin-top:8px;font-weight:600;">История оценки поддержки</div><div style="font-size:12px;color:var(--muted);">Мало данных: нужны взвешивания и записи питания за 2+ недели.</div>';
 return '<div style="margin-top:8px;font-weight:600;">История оценки поддержки</div>'+(rows.map(function(r){return '<div style="margin:4px 0;"><div style="display:flex;justify-content:space-between;"><span>на '+fmtDateHuman(r.d)+'</span><b>'+r.v+' ккал</b></div><div style="height:4px;background:var(--line);border-radius:2px;"><div style="height:4px;width:'+Math.round(r.v/mx*100)+'%;background:var(--green);border-radius:2px;"></div></div></div>';}).join('')+V14.mu('Окно 28 дней: средние калории минус энергия изменения веса (7700 ккал/кг).'));};
 V14.maintHist=function(){return V14.card('История оценки поддержки',V14.maintHistBody());};
@@ -4844,6 +4844,7 @@ function v14TrainHTML(){var h='';['last','deload','meas','pp'].forEach(function(
 var V15={};
 V15.med=function(a){var s=a.slice().sort(function(x,y){return x-y;});return s.length?s[Math.floor(s.length/2)]:null;};
 V15.ts=function(ws){var p=[];for(var i=0;i<ws.length;i++)for(var j=i+1;j<ws.length;j++){var dx=daysBetween(ws[i].date,ws[j].date);if(dx>=2)p.push((ws[j].kg-ws[i].kg)/dx);}return p.length<3?null:V15.med(p);};
+V15.dens=function(from,to,b){try{if(Math.abs(b)*7<0.15)return 1;var f=[],l=[];(bodyCompLog||[]).forEach(function(x){if(!x||!x.date||x.date<from||x.date>to||!(+x.bodyFatPct>=3&&+x.bodyFatPct<=60))return;var w=(weightLog||[]).filter(function(y){return y&&y.date===x.date&&y.kg>0;})[0];if(!w)return;var fk=w.kg*x.bodyFatPct/100;f.push({date:x.date,kg:fk});l.push({date:x.date,kg:w.kg-fk});});if(f.length<8)return 1;var bf=V15.ts(f),bl=V15.ts(l);if(bf==null||bl==null)return 1;var eb=bf*7700+bl*1800,ref=b*7700;if(!(eb*ref>0))return 1;return Math.max(0.6,Math.min(1,eb/ref));}catch(e){return 1;}};
 V15.win=function(len){var end=shiftDate(todayStr(),-1),st=shiftDate(end,-(len-1)),ks=[];
 for(var i=0;i<len;i++){var d=shiftDate(st,i),t=computeTotals(getDiary(d)).kcal;if(t>0)ks.push(t-(typeof dayBikeBurn==="function"?(+dayBikeBurn(d)||0):0));}
 if(ks.length<len*0.75)return null;
@@ -4851,8 +4852,9 @@ var ws=V14.W(shiftDate(st,-2),end);if(ws.length<5)return null;var n=ws.length,x0
 var b=V15.ts(ws);if(b==null)return null;var a=V15.med(ws.map(function(w,i){return w.kg-b*xs[i];})),mx=xs.reduce(function(s,x){return s+x;},0)/n,sxx=0,sr=0;
 xs.forEach(function(x,i){sxx+=(x-mx)*(x-mx);var r=ws[i].kg-(a+b*x);sr+=r*r;});if(!sxx)return null;
 var se=Math.sqrt(sr/Math.max(1,n-2))/Math.sqrt(sxx),avg=ks.reduce(function(s,k){return s+k;},0)/ks.length;
-return {len:len,avg:avg,days:ks.length,n:n,b:b,tdee:avg-b*7700,sig:Math.sqrt(Math.pow(se*7700,2)+Math.pow(0.03*avg,2))};};
-V15.tdee=function(){var r=[28,42,56].map(V15.win).filter(Boolean);if(!r.length)return null;var sw=0,sm=0;r.forEach(function(x){var w=1/(x.sig*x.sig);sw+=w;sm+=w*x.tdee;});
+var dn=V15.dens(shiftDate(st,-2),end,b),mw=ws.reduce(function(q,w){return q+w.kg;},0)/n;
+return {len:len,avg:avg,days:ks.length,n:n,b:b,dens:dn,mw:mw,tdee:avg-b*7700*dn,sig:Math.sqrt(Math.pow(se*7700,2)+Math.pow(0.03*avg,2)+Math.pow(0.15*b*7700*dn,2))};};
+V15.tdee=function(){var r=[28,42,56].map(V15.win).filter(Boolean);if(!r.length)return null;var sw=0,sm=0,lw=(weightLog||[]).filter(function(w){return w&&w.kg>0;}).sort(function(a,b){return a.date<b.date?-1:1;}).slice(-5),cur=lw.reduce(function(q,w){return q+w.kg;},0)/(lw.length||1);r.forEach(function(x){var w=1/(x.sig*x.sig);x.tdee+=22*(cur-x.mw);sw+=w;sm+=w*x.tdee;});
 var k=sm/sw,sg=Math.sqrt(1/sw)*1.5,l=(weightLog||[]).filter(function(w){return w&&w.kg>0;}).sort(function(a,b){return a.date<b.date?-1:1;}),kg=l.length?l[l.length-1].kg:null;
 if(kg>40)k=Math.max(kg*20,Math.min(kg*38,k));if(sg>250)return null;k=Math.round(k);
 return {kcal:k,sigma:Math.round(sg),source:"weight+intake",confidence:sg<=120?"high":"medium",
@@ -4861,7 +4863,7 @@ windows:r.map(function(x){return {daysBack:x.len,foodDays:x.days,avgIntake:Math.
 foodDays30:r[0].days,weightCount30:r[0].n,spanDays30:r[0].len};};
 V15.maintCard=function(){var e=estimateMaintenanceKcal(),p=V15.tdee();if(!p)return V14.card("Оценка поддержки","Недостаточно данных: нужно за 4 недели не менее 75% дней с едой и 5+ взвешиваний (лучше каждое утро натощак).");
 var man=!goals.autoFromWeight;return V14.card("Оценка поддержки",V14.row("Поддержка (тренд веса + питание)","≈ "+p.kcal+" ± "+p.sigma+" ккал")+V14.row("Уверенность",p.confidence==="high"?"высокая":"средняя")+'<div style="font-size:12px;color:var(--muted);margin-top:4px;">'+p.detail+"</div>"+
-(man?'<button class="btn primary" style="margin-top:6px;" onclick="v15ApplyMaint('+p.kcal+')">Записать как поддержку (сейчас вручную: '+Math.round(goals.maintenanceKcal||0)+")</button>":'<div style="margin-top:4px;">Автоцели используют эту оценку.</div>')+(function(){try{return V14.maintHistBody();}catch(e){return '';}})()+V14.mu("Метод: устойчивая к выбросам линия тренда веса (медиана наклонов) за 28/42/56 дней, учитываются все дни с записями (в том числе с неполным учётом), велосипед учитывается, окна взвешены по точности."));};
+(man?'<button class="btn primary" style="margin-top:6px;" onclick="v15ApplyMaint('+p.kcal+')">Записать как поддержку (сейчас вручную: '+Math.round(goals.maintenanceKcal||0)+")</button>":'<div style="margin-top:4px;">Автоцели используют эту оценку.</div>')+(function(){try{return V14.maintHistBody();}catch(e){return '';}})()+V14.mu("Метод: устойчивая к выбросам линия тренда веса (медиана наклонов) за 28/42/56 дней, учитываются все дни с записями (в том числе с неполным учётом), велосипед учитывается, окна взвешены по точности; энергия изменения веса считается по составу тела (жир 7700, мышцы и вода ~1800 ккал/кг), оценка приведена к текущему весу."));};
 function v15ApplyMaint(k){goals.maintenanceKcal=k;sSet("goals",goals);showToast("Поддержка: "+k+" ккал");render();}
 /* Реверс-диета */
 V15.rate=function(){var t=todayStr(),s=V14.slope(V14.W(shiftDate(t,-14),t));return s==null?null:s*7;};

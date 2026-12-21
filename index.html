@@ -218,10 +218,10 @@
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 20">
+  <div class="app-build-tag" aria-label="Версия приложения 1.1">
     <span class="app-build-name">КБЖУ · ТРЕКЕР ФОРМЫ</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 1</span>
+    <span class="app-build-version">ВЕРСИЯ 1.1</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -238,7 +238,7 @@
 
 <script>
 /* ---------------- storage helpers (robust for iOS) ---------------- */
-var APP_VERSION = 1;
+var APP_VERSION = 1.1;
 var DATA_SCHEMA_VERSION = 15;
 function applyAppVersionMetadata(){
   document.title="КБЖУ — трекер формы v"+APP_VERSION;
@@ -2031,7 +2031,7 @@ function renderDiaryTab(content, fab){
   var crossedMacros = crossInfo.crossedMacros;
   var macroShort = { protein:'Б', fat:'Ж', carbs:'У', kcal:'ккал' };
   var homePrefs=sGet('homeBlockPrefs',{dashboard:true,protein:true,creatine:true});
-  var html = (homePrefs.dashboard===false?'<button type="button" class="btn ghost" id="homeBlocksSettings" style="width:100%;margin-bottom:10px;">Настроить главный экран</button>':dashboardCard(entries,currentDate)+progressV2Card(currentDate));
+  var html = (homePrefs.dashboard===false?'<button type="button" class="btn ghost" id="homeBlocksSettings" style="width:100%;margin-bottom:10px;">Настроить главный экран</button>':progressV2Card(currentDate));
   html += '<div style="display:flex;gap:7px;margin:0 0 9px;"><button type="button" class="btn ghost" id="voiceFoodBtn" style="width:100%;">🎙️ Добавить голосом</button></div>';
   html += '<button type="button" class="btn ghost" id="openProductsLibrary" style="width:100%;margin:0 0 10px;">🥫 Мои продукты и рецепты</button>';
 
@@ -6768,10 +6768,22 @@ V22.blockPrefs=function(){var p=sGet('reportBlockPrefs',null);if(!p||typeof p!==
 V22.setBlock=function(k,v){var p=V22.blockPrefs();p[k]=!!v;sSet('reportBlockPrefs',p);render();};
 V22.renderBlock=function(k,label,html,critical){var p=V22.blockPrefs(),enabled=!!p[k];return '<section class="card" style="padding:10px 12px;margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;"><input type="checkbox" '+(enabled?'checked':'')+' onchange="V22.setBlock(\''+k+'\',this.checked)" style="width:18px;height:18px;accent-color:var(--green);">'+label+(critical?'<span style="font-size:10px;color:var(--amber);font-weight:700;">ТРЕБУЕТ ВНИМАНИЯ</span>':'')+'</label>'+(enabled?'<div style="margin-top:8px;">'+html+'</div>':'')+'</section>';};
 V22.analyticsNutrition=function(){
-  var d=todayStr(),g=activeGoals(d),a=computeTotals(getDiary(d)),left={kcal:Math.max(0,g.kcal-a.kcal),protein:Math.max(0,g.protein-a.protein),fat:Math.max(0,g.fat-a.fat),carbs:Math.max(0,g.carbs-a.carbs)};
-  var days=0,sum={kcal:0,protein:0,fat:0,carbs:0};for(var i=0;i<7;i++){var z=computeTotals(getDiary(shiftDate(d,-i)));if(z.kcal>0){days++;sum.kcal+=z.kcal;sum.protein+=z.protein;sum.fat+=z.fat;sum.carbs+=z.carbs;}}
-  var avg=days?'<div class="entry"><div class="name">Среднее за '+days+' дней</div><div class="kcal">'+Math.round(sum.kcal/days)+' ккал · Б '+Math.round(sum.protein/days)+' г</div></div>':'';
-  return '<div><b>Цель на сегодня</b><div class="entry"><div class="name">Калории</div><div class="kcal">'+g.kcal+' ккал · осталось '+left.kcal+'</div></div><div class="entry"><div class="name">Белки</div><div class="kcal">'+g.protein+' г · осталось '+left.protein+' г</div></div><div class="entry"><div class="name">Жиры</div><div class="kcal">'+g.fat+' г · осталось '+left.fat+' г</div></div><div class="entry"><div class="name">Углеводы</div><div class="kcal">'+g.carbs+' г · осталось '+left.carbs+' г</div></div>'+avg+'</div>';
+  // Аналитика питания — только агрегаты за неделю, без дневника и списка продуктов.
+  var end=todayStr(),n=7,days=0,sum={kcal:0,protein:0,fat:0,carbs:0},goals={kcal:0,protein:0,fat:0,carbs:0};
+  for(var i=0;i<n;i++){
+    var date=shiftDate(end,-i),tot=computeTotals(getDiary(date));
+    if(tot.kcal<=0)continue;
+    var goal=activeGoals(date);days++;
+    ['kcal','protein','fat','carbs'].forEach(function(k){sum[k]+=Number(tot[k])||0;goals[k]+=Number(goal[k])||0;});
+  }
+  if(!days)return '<div class="card"><div class="empty">За последние 7 дней пока нет данных для анализа питания.</div></div>';
+  var labels={kcal:'Калории',protein:'Белок',fat:'Жиры',carbs:'Углеводы'},units={kcal:'ккал',protein:'г',fat:'г',carbs:'г'};
+  var rows=['kcal','protein','fat','carbs'].map(function(k){
+    var av=sum[k]/days,goal=goals[k]/days,delta=av-goal,good=k==='protein'?av>=goal:k==='fat'?av<=goal:av<=goal;
+    return '<div class="entry"><div class="name">'+labels[k]+'<div style="font-size:11px;color:var(--muted);margin-top:2px;">средняя цель '+Math.round(goal)+' '+units[k]+'</div></div><div class="kcal" style="'+(good?'':'color:var(--amber);')+'">'+Math.round(av)+' '+units[k]+'<div style="font-size:10px;font-weight:500;color:var(--muted);">'+(delta>0?'+':'')+Math.round(delta)+' к цели</div></div></div>';
+  }).join('');
+  var avgK=sum.kcal/days,avgP=sum.protein/days,avgF=sum.fat/days,avgC=sum.carbs/days;
+  return '<div class="card"><div style="font-size:12px;color:var(--muted);margin-bottom:7px;">Средние значения по '+days+' дням с записями из последних 7</div>'+rows+'<div style="font-size:11px;color:var(--muted);line-height:1.4;margin-top:8px;">Это недельный анализ средних значений, а не список записей дневника. Оценка учитывает индивидуальную цель каждого дня.</div></div>';
 };
 V22.analyticsWeight=function(){return renderBodyCompCharts();};
 V22.analyticsTraining=function(){

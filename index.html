@@ -6764,20 +6764,37 @@ V19.card=function(){
   var p=V22.blockPrefs();
   return '<div id="v22Analytics"><div style="font-size:12px;color:var(--muted);margin:8px 0;">Отметь галочкой блоки, которые хочешь видеть. Настройки сохраняются.</div>'+V22.renderBlock('nutrition','Питание',V22.analyticsNutrition(),false)+V22.renderBlock('weight','Вес и состав тела',V22.analyticsWeight(),false)+V22.renderBlock('training','Тренировки и силовые',V22.analyticsTraining(),critical)+'</div>';
 };
-/* Strip non-critical analytics; retain the compact automatic panel and backup controls. */
-var _renderReportTabV22=renderReportTab;
-renderReportTab=function(content,fab){
-  _renderReportTabV22(content,fab);
-  var panel=content.querySelector('#v22Analytics'),avg=content.querySelector('#avg7Block'),exp=content.querySelector('#exportBtn'),dataCard=exp?exp.closest('.card'):null,dataTitle=dataCard?dataCard.previousElementSibling:null;
-  if(!panel){
-    // Fail safe: keep the original report visible instead of rendering a blank tab.
-    console.warn('Analytics panel #v22Analytics was not created; keeping original report content.');
-    return;
+/* v2 analytics renderer: isolated from the legacy report so one broken legacy card
+   cannot prevent the Analytics tab from opening. Each block fails independently. */
+var _renderLegacyReportTabV2=renderReportTab;
+function v2SafeAnalyticsBlock(key,label,renderer){
+  var prefs=V22.blockPrefs(),enabled=prefs[key]!==false,body='';
+  if(enabled){
+    try{body=renderer();}
+    catch(err){
+      console.error('Analytics block failed: '+key,err);
+      body='<div class="card" style="border:1px solid var(--red);font-size:12px;line-height:1.45;">Не удалось построить этот блок. Остальная аналитика доступна. Ошибка: '+escapeHTML(err&&err.message?err.message:String(err))+'</div>';
+    }
   }
-  content.innerHTML='';
-  content.appendChild(panel);
-  if(avg)content.appendChild(avg);
-  if(dataTitle&&dataCard){content.appendChild(dataTitle);content.appendChild(dataCard);}
+  return '<section class="card" style="padding:10px 12px;margin:8px 0;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;"><input type="checkbox" data-v2-analytics-toggle="'+key+'" '+(enabled?'checked':'')+' style="width:18px;height:18px;accent-color:var(--green);">'+label+'</label>'+(enabled?'<div style="margin-top:8px;">'+body+'</div>':'')+'</section>';
+}
+renderReportTab=function(content,fab){
+  try{
+    if(fab)fab.innerHTML='';
+    var html='<div id="v2AnalyticsRoot"><div style="font-size:12px;color:var(--muted);margin:8px 0;">Аналитика по питанию, весу и тренировкам. Отметь блоки, которые хочешь видеть.</div>';
+    html+=v2SafeAnalyticsBlock('nutrition','Питание',function(){return V22.analyticsNutrition();});
+    html+=v2SafeAnalyticsBlock('weight','Вес и состав тела',function(){return V22.analyticsWeight();});
+    html+=v2SafeAnalyticsBlock('training','Тренировки и силовые',function(){return V22.analyticsTraining();});
+    html+='</div><div class="section-title">Резервная копия</div><div class="card"><button class="btn primary" id="v2AnalyticsExport" style="width:100%;margin-bottom:8px;">Экспорт JSON</button><button class="btn ghost" id="v2AnalyticsImport" style="width:100%;">Импорт JSON</button><input type="file" id="v2AnalyticsImportFile" accept="application/json,.json,text/plain" style="display:none"></div>';
+    content.innerHTML=html;
+    content.querySelectorAll('[data-v2-analytics-toggle]').forEach(function(el){el.onchange=function(){V22.setBlock(el.getAttribute('data-v2-analytics-toggle'),el.checked);};});
+    var ex=content.querySelector('#v2AnalyticsExport');if(ex)ex.onclick=exportData;
+    var im=content.querySelector('#v2AnalyticsImport'),file=content.querySelector('#v2AnalyticsImportFile');
+    if(im&&file){im.onclick=function(){file.click();};file.onchange=importData;}
+  }catch(err){
+    console.error('Analytics render failed',err);
+    content.innerHTML='<div class="card" style="border:1px solid var(--red);"><b>Не удалось открыть аналитику.</b><div style="font-size:12px;margin-top:6px;">'+escapeHTML(err&&err.message?err.message:String(err))+'</div><button class="btn ghost" style="width:100%;margin-top:10px;" onclick="render()">Повторить</button></div>';
+  }
 };
 /* No normal-status / plateau / pace cards in the report or training diagnostics. */
 function v14ReportHTML(){return ''; }

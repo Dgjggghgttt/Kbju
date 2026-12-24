@@ -215,13 +215,23 @@
 
 .v1-report-pref{margin:8px 0}.v1-report-check{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);padding:3px 2px}.v1-report-check input{width:16px;height:16px}.v1-report-pref details>summary{font-size:11px;color:var(--muted);cursor:pointer;padding:5px 2px}.v1-report-pref details[open]>summary{margin-bottom:4px}
 </style>
+
+<style id="v3-feature-styles">
+@keyframes v3MusclePulse{0%,100%{filter:drop-shadow(0 0 0 rgba(61,112,72,0));opacity:.88}50%{filter:drop-shadow(0 0 5px rgba(61,112,72,.5));opacity:1}}
+.v3-muscle-map .v3-active{animation:v3MusclePulse 2.4s ease-in-out infinite}
+.v3-mini{font-size:11px;color:var(--muted);line-height:1.45}
+.v3-feature-card{border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:8px 0;background:var(--card)}
+.v3-range{width:100%;accent-color:var(--green)}
+.v3-metric{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.v3-metric:last-child{border-bottom:0}
+</style>
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 2">
+  <div class="app-build-tag" aria-label="Версия приложения 3">
     <span class="app-build-name">КБЖУ · ТРЕКЕР ФОРМЫ</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 2</span>
+    <span class="app-build-version">ВЕРСИЯ 3</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -238,7 +248,7 @@
 
 <script>
 /* ---------------- storage helpers (robust for iOS) ---------------- */
-var APP_VERSION = 2;
+var APP_VERSION = 3;
 var DATA_SCHEMA_VERSION = 15;
 function applyAppVersionMetadata(){
   document.title="КБЖУ — трекер формы v"+APP_VERSION;
@@ -1354,8 +1364,17 @@ function getWorkouts(date){
   return workoutCache[date];
 }
 function saveWorkouts(date, list){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))||!Array.isArray(list)){showToast('Не сохранено: проверь дату или формат плана');recordAppError('validation','invalid workout date/list',String(date||''));return false;}
+  for(var vi=0;vi<list.length;vi++){
+    var vw=list[vi];if(!vw||typeof vw!=='object'||typeof vw.name!=='string'||!vw.name.trim()){showToast('Не сохранено: у упражнения должно быть название');recordAppError('validation','invalid workout row','index '+vi);return false;}
+    if(vw.weight!=null&&(!isFinite(+vw.weight)||+vw.weight<0||+vw.weight>1000)){showToast('Не сохранено: проверь вес в упражнении «'+vw.name+'»');recordAppError('validation','invalid workout weight',vw.name);return false;}
+    if((vw.done||vw.inProgress)&&String(vw.sets||'').trim()){
+      var vr=parseSetArray(vw.sets);if(!vr.length||vr.some(function(n){return !isFinite(n)||n<1||n>100;})){showToast('Не сохранено: проверь повторы в упражнении «'+vw.name+'»');recordAppError('validation','invalid workout reps',vw.name);return false;}
+    }
+  }
   workoutCache[date] = list;
   sSet('workout:'+date, list);
+  return true;
 }
 function bikeKcalFromKm(km){
   km = parseFloat(km) || 0;
@@ -2815,10 +2834,11 @@ function autoRestBase(name){var n=String(name||'').toLowerCase();if(/подтя�
 function workoutRestSeconds(name){return name?autoRestBase(name):110;}
 /* Отдых адаптируется по падению повторов и смене упражнения. */
 function autoRestSeconds(c,reps,prev,st){
-  var r=autoRestBase(c.name);
-  if(prev&&prev.actualReps>0){var drop=1-reps/prev.actualReps;if(drop>=.3)r+=60;else if(drop>=.15)r+=30;else if(drop<=-.1)r-=15;}
+  var r=autoRestBase(c.name),target=Number(c.targetReps)||0;
+  if(prev&&prev.actualReps>0){var drop=1-reps/prev.actualReps;if(drop>=.3)r+=75;else if(drop>=.2)r+=45;else if(drop>=.1)r+=20;else if(drop<=-.15)r-=10;}
+  if(target>0&&reps<target)r+=15;
   if(st.completed>=12)r+=15;
-  var nx=st.queue[st.index+1];if(nx&&String(nx.id)!==String(c.id))r-=30;
+  var nx=st.queue[st.index+1];if(nx&&String(nx.id)!==String(c.id))r-=20;
   return Math.max(45,Math.min(240,r));
 }
 
@@ -2980,6 +3000,24 @@ function workoutFlowSpeak(message){
   }catch(e){_workoutSpeechBusy=false;}
 }
 function workoutFlowWake(on){if(on){try{if(navigator.wakeLock&&navigator.wakeLock.request)navigator.wakeLock.request('screen').then(function(x){_workoutWakeLock=x;}).catch(function(){});}catch(e){}}else{try{if(_workoutWakeLock){_workoutWakeLock.release();_workoutWakeLock=null;}}catch(e){}}}
+/* При пропуске занятия сохраняем недельную цель по основным мышцам:
+   недостающие подходы небольшими порциями добавляются к оставшимся тренировкам той же недели. */
+function redistributeCancelledWorkoutVolume(date){
+  var key='workoutRedistribution:'+date;if(sGet(key,false))return {added:0,requested:0};
+  var source=(getWorkouts(date)||[]).filter(function(w){return w&&!w.done&&w.planned;}),need={};
+  source.forEach(function(w){var m=rowMuscles(w);Object.keys(m).forEach(function(k){need[k]=(need[k]||0)+m[k];});});
+  var days=weekDates(date).filter(function(d){return d>date&&d>=todayStr()&&!!workoutCodeForDate(d);}),candidates=[],addedByDay={};
+  days.forEach(function(d){try{prepareWorkoutsForDate(d);}catch(e){}var rows=(getWorkouts(d)||[]).slice();addedByDay[d]=0;rows.forEach(function(w){if(!w||!w.planned||w.done)return;var prof=exerciseMuscleProfile(w.name);(prof.primary||[]).forEach(function(m){candidates.push({date:d,rowId:w.id,muscle:m,added:0});});});});
+  var changed=0,requested=Object.keys(need).reduce(function(a,k){return a+Math.max(0,Math.round(need[k]));},0),groups=Object.keys(need).sort(function(a,b){return need[b]-need[a];});
+  groups.forEach(function(muscle){var target=Math.max(0,Math.round(need[muscle]));for(var n=0;n<target;n++){
+    var opts=candidates.filter(function(c){return c.muscle===muscle&&c.added<2&&addedByDay[c.date]<4;}).sort(function(a,b){return addedByDay[a.date]-addedByDay[b.date]||a.added-b.added||a.date.localeCompare(b.date);});
+    if(!opts.length)break;var c=opts[0],rows=getWorkouts(c.date)||[],w=rows.find(function(x){return String(x.id)===String(c.rowId);});if(!w)continue;
+    var sets=parseSetArray(w.targetSets||w.sets||'');if(!sets.length)sets=[8,8];sets.push(sets[sets.length-1]);w.targetSets=sets.join('/');w.autoRedistributedFrom=date;w.advice=(w.advice?w.advice+' ':'')+'Добавлен подход вместо пропущенной тренировки '+date+'.';
+    saveWorkouts(c.date,rows);c.added++;addedByDay[c.date]++;changed++;
+  }});
+  sSet(key,{at:Date.now(),sets:changed,requested:requested,sourceRows:source.length});return {added:changed,requested:requested};
+}
+
 /* Перенос тренировки на завтра со сдвигом ВСЕГО последующего расписания на день.
    skipOwn=true — только сдвинуть будущее (тренировка уже перенесена вручную). */
 function shiftWorkoutSchedule(date,skipOwn){
@@ -3054,7 +3092,7 @@ function workoutFlowCard(){
   }
   var cur=st.queue[st.index],resting=st.status==='rest',elapsed=resting?Math.max(0,Math.ceil((st.restEnd-Date.now())/1000)):Math.max(0,Math.floor((Date.now()-st.setStarted)/1000));
   var clock=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
-  return '<div class="card" id="workoutFlowCard" style="margin-top:8px;padding:12px;"><div style="display:flex;justify-content:space-between;align-items:center"><b>🏋️ Тренировка идёт</b><span style="font-size:11px;color:var(--muted)">'+(st.index+1)+' / '+st.queue.length+'</span></div><div style="font-weight:700;margin-top:8px">'+escapeHTML(cur.name)+' · <strong style="font-size:18px">'+(isBodyweightName(cur.name)?'собственный вес':(cur.weight!=null?escapeHTML(String(cur.weight))+' кг':'вес не задан'))+'</strong> · подход '+cur.set+'/'+cur.total+(cur.targetReps?' · цель '+cur.targetReps+' повт.':' · цель по повторам не задана')+'</div>'+workoutFlowExerciseMedia(cur.name)+(resting&&cur.set===cur.total&&st.queue[st.index+1]&&String(st.queue[st.index+1].id)!==String(cur.id)?'<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;"><div style="font-size:11px;color:var(--muted);font-weight:700">СЛЕДУЮЩЕЕ УПРАЖНЕНИЕ</div><div style="font-weight:700;margin-top:3px">'+escapeHTML(st.queue[st.index+1].name)+' · '+(isBodyweightName(st.queue[st.index+1].name)?'собственный вес':(st.queue[st.index+1].weight!=null?escapeHTML(String(st.queue[st.index+1].weight))+' кг':'вес не задан'))+'</div><div style="font-size:12px;color:var(--muted);margin-top:5px">'+escapeHTML(equipmentTransitionText(st.equipmentCurrent||(!isBodyweightName(cur.name)?{name:cur.name,weight:cur.weight}:null),{name:st.queue[st.index+1].name,weight:st.queue[st.index+1].weight}))+'</div></div>':'')+'<div id="workoutFlowClock" style="font:700 30px ui-monospace,monospace;text-align:center;margin:8px 0">'+clock+'</div><div id="workoutFlowHint" style="font-size:12px;text-align:center;color:var(--muted);margin-bottom:8px">'+(resting?(elapsed===0?'Пауза закончилась':'Отдых · '+(st.restSeconds||cur.rest)+' сек'):'Выполняй подход')+'</div>'+(resting?'':'<div style="font-size:11px;color:var(--muted);margin:0 0 7px;text-align:center">Подход '+cur.set+' из '+cur.total+(cur.set===cur.total?' · последний подход упражнения':'')+'</div><div class="field"><label>Повторения в подходе</label><input id="workoutFlowReps" type="number" inputmode="numeric" min="1" placeholder="Фактические повторы; цель отображается выше" value=""></div>')+'<button class="btn primary" id="workoutFlowAction" style="width:100%;">'+(resting?(Date.now()>=st.restEnd?'Начать следующий подход':'Пропустить паузу'):'Подход выполнен · записать')+'</button><button class="btn ghost" id="workoutFlowFinish" style="width:100%;margin-top:6px">Завершить тренировку</button></div>';
+  return '<div class="card" id="workoutFlowCard" style="margin-top:8px;padding:12px;"><div style="display:flex;justify-content:space-between;align-items:center"><b>🏋️ Тренировка идёт</b><span style="font-size:11px;color:var(--muted)">'+(st.index+1)+' / '+st.queue.length+'</span></div><div style="font-weight:700;margin-top:8px">'+escapeHTML(cur.name)+' · <strong style="font-size:18px">'+(isBodyweightName(cur.name)?'собственный вес':(cur.weight!=null?escapeHTML(String(cur.weight))+' кг':'вес не задан'))+'</strong> · подход '+cur.set+'/'+cur.total+(cur.targetReps?' · цель '+cur.targetReps+' повт.':' · цель по повторам не задана')+'</div>'+workoutFlowExerciseMedia(cur.name)+(resting&&cur.set===cur.total&&st.queue[st.index+1]&&String(st.queue[st.index+1].id)!==String(cur.id)?'<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;"><div style="font-size:11px;color:var(--muted);font-weight:700">СЛЕДУЮЩЕЕ УПРАЖНЕНИЕ</div><div style="font-weight:700;margin-top:3px">'+escapeHTML(st.queue[st.index+1].name)+' · '+(isBodyweightName(st.queue[st.index+1].name)?'собственный вес':(st.queue[st.index+1].weight!=null?escapeHTML(String(st.queue[st.index+1].weight))+' кг':'вес не задан'))+'</div><div style="font-size:12px;color:var(--muted);margin-top:5px">'+escapeHTML(equipmentTransitionText(st.equipmentCurrent||(!isBodyweightName(cur.name)?{name:cur.name,weight:cur.weight}:null),{name:st.queue[st.index+1].name,weight:st.queue[st.index+1].weight}))+'</div></div>':'')+'<div id="workoutFlowClock" style="font:700 30px ui-monospace,monospace;text-align:center;margin:8px 0">'+clock+'</div><div id="workoutFlowHint" style="font-size:12px;text-align:center;color:var(--muted);margin-bottom:8px">'+(resting?(elapsed===0?'Пауза закончилась':'Отдых · '+(st.restSeconds||cur.rest)+' сек'):'Выполняй подход')+'</div>'+(resting?'':'<div style="font-size:11px;color:var(--muted);margin:0 0 7px;text-align:center">Подход '+cur.set+' из '+cur.total+(cur.set===cur.total?' · последний подход упражнения':'')+'</div><div id="workoutFlowRemaining" style="font-size:12px;color:var(--green);font-weight:650;margin:0 0 7px;text-align:center;">До запланированного результата: '+(cur.targetReps?cur.targetReps+' повт.':'цель не задана')+'</div><div class="field"><label>Повторения в подходе</label><input id="workoutFlowReps" type="number" inputmode="numeric" min="1" placeholder="Фактические повторы; цель отображается выше" value=""></div>')+'<button class="btn primary" id="workoutFlowAction" style="width:100%;">'+(resting?(Date.now()>=st.restEnd?'Начать следующий подход':'Пропустить паузу'):'Подход выполнен · записать')+'</button><button class="btn ghost" id="workoutFlowFinish" style="width:100%;margin-top:6px">Завершить тренировку</button></div>';
 }
 function workoutFlowRemoveExercise(date,id){
   var st=sGet(workoutFlowKey(date),null);
@@ -3101,6 +3139,8 @@ function workoutFlowFinish(st){
 function bindWorkoutFlow(){
   var start=document.getElementById('workoutFlowStart');
   if(start)start.onclick=function(){var q=workoutFlowQueue(getWorkouts(currentDate));if(!q.length){showToast('Сначала добавь упражнения');return;}var first=q[0],st={status:'set',sessionId:uid(),date:currentDate,started:Date.now(),setStarted:Date.now(),index:0,queue:q,completed:0,restAdjust:{},equipmentCurrent:(!isBodyweightName(first.name)?{name:first.name,weight:first.weight}:null)};saveTrainingJournalSession(st,false);sSet(workoutFlowKey(currentDate),st);workoutFlowWake(true);workoutFlowSpeak('Тренировка началась. '+q[0].name);render();};
+  var repsInput=document.getElementById('workoutFlowReps'),remaining=document.getElementById('workoutFlowRemaining');
+  if(repsInput&&remaining){var targetNow=Number(st.queue[st.index]&&st.queue[st.index].targetReps)||0;var updateRemaining=function(){var done=Number(repsInput.value)||0;remaining.textContent=targetNow>0?'До запланированного результата: '+Math.max(0,targetNow-done)+' повт. осталось'+(done>=targetNow?' · цель достигнута':''):'Цель по повторам не задана';};repsInput.oninput=updateRemaining;updateRemaining();}
   var action=document.getElementById('workoutFlowAction');
   if(action)action.onclick=function(){
     var st=workoutFlowState();if(!st)return;
@@ -3375,6 +3415,11 @@ function saveTrainingJournalSession(st,finished){
   });
   rec.plannedSets=(st.queue||[]).length;rec.completedSets=rec.sets.length;rec.status=finished?'finished':'in_progress';
   if(st.summary)rec.summary=st.summary;
+  if(finished&&idx<0&&rec.sets&&rec.sets.length){
+    function fp(x){return (x.sets||[]).map(function(q){return [exerciseMatchKey(q.name),+q.set||0,+q.weight||0,+q.reps||0].join('@');}).sort().join(';');}
+    var sig=fp(rec),duplicate=all.find(function(x){return x&&x.status==='finished'&&x.date===rec.date&&(x.sets||[]).length===rec.sets.length&&fp(x)===sig&&Math.abs((+x.started||0)-(+rec.started||0))<6*60*60*1000;});
+    if(duplicate){showToast('Похожая завершённая тренировка уже есть в истории — дубль не сохранён');return;}
+  }
   if(idx>=0)all[idx]=rec;else all.push(rec);
   all=all.slice(-300);sSet('trainingSessions',all);
 }
@@ -3584,8 +3629,12 @@ function renderWorkoutsTab(content,fab){
       close();showToast('Тренировка перенесена на завтра, остальные сдвинуты на день ('+moved+' упр.)');render();
     };
     document.getElementById('cwCancel').onclick=function(){
-      close();var reason=prompt('Почему тренировка отменена?');if(reason===null)return;reason=String(reason).trim();if(!reason){showToast('Укажи причину отмены');return;}
-      var all=trainingJournalList();all.push({id:uid(),date:date,started:Date.now(),ended:Date.now(),sets:[],plannedSets:0,completedSets:0,status:'cancelled',cancelReason:reason});sSet('trainingSessions',all.slice(-300));showToast('Отмена сохранена в истории');render();
+      close();var reason=prompt('Почему тренировка пропущена?');if(reason===null)return;reason=String(reason).trim();if(!reason){showToast('Укажи причину отмены');return;}
+      var redistribution=redistributeCancelledWorkoutVolume(date);
+      var remaining=(getWorkouts(date)||[]).filter(function(w){return w&&w.done;});
+      markPlanCustom(date);saveWorkouts(date,remaining);
+      var all=trainingJournalList();all.push({id:uid(),date:date,started:Date.now(),ended:Date.now(),sets:[],plannedSets:0,completedSets:0,status:'cancelled',cancelReason:reason,volumeRedistributed:redistribution.added});sSet('trainingSessions',all.slice(-300));
+      var msg='Отмена сохранена. ';if(redistribution.added>0)msg+='Добавлено '+redistribution.added+' из '+redistribution.requested+' недостающих подходов в оставшиеся тренировки недели.';else msg+='На этой неделе нет подходящих тренировок для перераспределения.';showToast(msg);render();
     };
   };
   var prevDay=document.getElementById('workoutPrevDay');if(prevDay)prevDay.onclick=function(){currentDate=shiftDate(currentDate,-1);render();};
@@ -6583,7 +6632,7 @@ V21.card=function(){
 var V22={};
 V22.water=function(){var t=todayStr(),tot=waterLog[t]||0,tg=V21.tgt(),b=function(l,f){return '<button class="btn ghost" style="flex:1;padding:6px 2px;" onclick="'+f+'">'+l+'</button>';};
   return '<div class="card" style="padding:10px;margin:8px 0;font-size:13px;"><div><b>Жидкость:</b> '+tot+' из '+tg+' мл</div><div style="height:5px;background:#ddd;border-radius:3px;margin:5px 0;"><div style="height:5px;width:'+Math.min(100,Math.round(tot/tg*100))+'%;background:#3d7048;border-radius:3px;"></div></div><div style="display:flex;gap:5px;">'+b('+150','V21.drink(150)')+b('+250','V21.drink(250)')+b('+330','V21.drink(330)')+b('+500','V21.drink(500)')+b('Свой','V21.drinkOwn()')+b('↩','V21.undo()')+'</div></div>';};
-(function(){var r=renderDiaryTab;renderDiaryTab=function(c,f){r(c,f);try{c.insertAdjacentHTML('afterbegin',V22.water());}catch(e){console.error(e);}};})();
+(function(){var r=renderDiaryTab;renderDiaryTab=function(c,f){r(c,f);try{if(typeof V22!=='undefined'&&V22&&typeof V22.water==='function')c.insertAdjacentHTML('afterbegin',V22.water());}catch(e){console.error(e);}};})();
 (function(){var p=planForExercise;planForExercise=function(item,date){var r=p(item,date);try{var c=workoutCodeForDate(date);if(r&&r.sets&&c==='C'&&!/дельт|разведен|в стороны|бицепс|трицепс|сгибан|разгибан/i.test(item.name)){r.sets=String(r.sets).replace(/\d+/g,function(m){return Math.min(15,+m+2);});r.text=(r.text||'')+' Лёгкий день: на 2 повтора больше с сохранением техники.';}else if(r&&c==='A'&&r.text&&!/Лёгкий|Перерыв/.test(r.text))r.text+=' Тяжёлый день: рабочая нагрузка с контролем техники и полной амплитудой.';}catch(e){}return r;};})();
 V22.missed=function(){var t=todayStr(),o=[];for(var i=1;i<=3;i++){var d=shiftDate(t,-i),l=getWorkouts(d)||[];if(!l.length||l.some(function(w){return w&&w.done;}))continue;l.forEach(function(w){if(w&&w.name&&w.planned&&!w.moved&&!(w.sets&&String(w.sets).trim()))o.push({d:d,w:w});});}return o;};
 V22.moveMissed=function(){var t=todayStr(),m=V22.missed().slice(0,4),l=getWorkouts(t)||[],by={};m.forEach(function(x){var w=x.w;l.push({id:uid(),name:w.name,weight:w.targetWeight!=null?w.targetWeight:w.weight,sets:'',targetWeight:w.targetWeight!=null?w.targetWeight:w.weight,targetSets:w.targetSets||w.sets,advice:'Перенесено с '+fmtDateHuman(x.d)+' (пропуск).',planned:true,done:false,manual:true});w.moved=true;by[x.d]=1;});Object.keys(by).forEach(function(d){saveWorkouts(d,getWorkouts(d));});saveWorkouts(t,l);markPlanCustom(t);showToast('Перенесено упражнений: '+m.length);render();};
@@ -6804,7 +6853,176 @@ tenPercentProjectionCard=function(){return '';};
 progressionMonitorCard=function(){return '';};
 trainingVolumeQualityCard=function(){return '';};
 
+
+/* ================= VERSION 3 · 20 fully surfaced improvements ================= */
+function v3Clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function v3Fmt(x,d){return isFinite(+x)?Number(x).toFixed(d==null?1:d).replace('.',','):'—';}
+function v3Metric(label,value,sub){return '<div class="v3-metric"><div><b>'+escapeHTML(label)+'</b>'+(sub?'<div class="v3-mini">'+escapeHTML(sub)+'</div>':'')+'</div><b>'+value+'</b></div>';}
+function v3Block(key,title,renderer){
+  var prefs=sGet('v1ReportPrefs',{})||{},v=prefs[key]||{enabled:true,open:false},body='';
+  if(v.enabled!==false){try{body=renderer();}catch(e){console.error('v3 feature failed: '+key,e);body='<div class="v3-feature-card" style="border-color:var(--red)">Блок временно недоступен: '+escapeHTML(e&&e.message||String(e))+'</div>';}}
+  return '<div class="v1-report-pref" data-v1-wrap="'+key+'"><label class="v1-report-check"><input type="checkbox" data-v1-pref="'+key+'" '+(v.enabled!==false?'checked':'')+'> Показывать: '+escapeHTML(title)+'</label><details data-v1-open="'+key+'" '+(v.open?'open':'')+' style="'+(v.enabled===false?'display:none':'')+'"><summary>'+escapeHTML(title)+'</summary>'+body+'</details></div>';
+}
+function v3TrainingQualityCard(){
+  var ss=v1RecentSessions(12);if(!ss.length)return '<div class="v3-feature-card"><div class="empty">Оценка появится после завершённой тренировки.</div></div>';
+  var a=ss[0],sum=v1SessionSummary(a),prev=ss[1]?v1SessionSummary(ss[1]):null,days=ss[1]?Math.abs(daysBetween(a.date,ss[1].date)):null,fatigue=recentTrainingFatigue(),score=0,parts=[];
+  if(sum.sets>=8&&sum.sets<=24){score+=25;parts.push('объём '+sum.sets+' подходов — в рабочем диапазоне');}else if(sum.sets>24){score+=8;parts.push('объём '+sum.sets+' подходов высокий');}else{score+=15;parts.push('объём '+sum.sets+' подходов небольшой');}
+  if(prev){var change=prev.volume>0?(sum.volume/prev.volume-1)*100:0;if(change>=-5){score+=25;parts.push('объём '+(change>=0?'+':'')+Math.round(change)+'% к предыдущей сессии');}else{score+=10;parts.push('объём ниже прошлой сессии на '+Math.round(-change)+'%');}}else parts.push('нужно больше тренировок для сравнения');
+  if(days!=null){if(days>=1&&days<=4){score+=20;parts.push('интервал восстановления '+days+' дн.');}else if(days>4){score+=12;parts.push('после перерыва '+days+' дн.');}else{score+=8;parts.push('две сессии в один день — проверь восстановление');}}
+  if(sum.volume>0&&sum.sets>0){score+=20;parts.push('все подходы имеют рассчитанный объём');}
+  if(fatigue&&fatigue.high){score=Math.max(0,score-15);parts.push('снижение за повышенную общую усталость');}else{score+=10;parts.push('нет выраженного сигнала высокой недельной усталости');}
+  score=v3Clamp(Math.round(score),0,100);var label=score>=80?'Хорошо':score>=60?'Нормально':score>=40?'Осторожно':'Нужно восстановление';
+  return '<div class="v3-feature-card">'+v3Metric('Оценка тренировки',score+'/100',label+' · '+fmtDateHuman(a.date))+'<div class="v3-mini" style="margin-top:7px">'+parts.map(escapeHTML).join(' · ')+'. Оценка учитывает нагрузку, сравнение и интервалы, но не измеряет технику и близость к отказу: RIR пока не фиксируется.</div></div>';
+}
+function v3StrengthForecastCard(){
+  var names=[],seen={};v1RecentSessions(15).forEach(function(s){(s.sets||[]).forEach(function(x){var k=exerciseMatchKey(x.name);if(!seen[k]){seen[k]=1;names.push(x.name);}});});
+  var rows=[];names.forEach(function(n){var h=collectExerciseHistory(n);if(!h.length)return;var last=h[h.length-1],nx=suggestNextSession(last,n);if(nx)rows.push({n:n,last:last,nx:nx});});
+  if(!rows.length)return '<div class="v3-feature-card"><div class="empty">Нужны завершённые подходы с записанным весом и повторами.</div></div>';
+  return '<div class="v3-feature-card"><div class="v3-mini">Прогноз рассчитывается из последнего результата, доступных блинов и алгоритма прогрессии. Это цель, а не гарантия.</div>'+rows.slice(0,8).map(function(x){return v3Metric(x.n,(isBodyweightName(x.n)?'собственный вес':x.nx.weight+' кг')+' × '+x.nx.sets,'Было: '+(isBodyweightName(x.n)?'собственный вес · ':'')+(x.last.weight==null?'':x.last.weight+' кг · ')+x.last.sets+' повт. · '+x.nx.text);}).join('')+'</div>';
+}
+function v3CompareCard(){
+  var ss=v1RecentSessions(40);if(ss.length<2)return '<div class="v3-feature-card"><div class="empty">Нужно минимум две завершённые тренировки.</div></div>';
+  function keys(s){return Array.from(new Set((s.sets||[]).map(function(x){return exerciseMatchKey(x.name);}))).sort().join('|');}
+  var a=ss[0],ka=keys(a),b=ss.slice(1).find(function(s){return keys(s)===ka;});if(!b)return '<div class="v3-feature-card"><div class="empty">Пока нет двух тренировок с одинаковым набором упражнений. Сравнение не подменяется несопоставимыми сессиями.</div></div>';
+  var aa=v1SessionSummary(a),bb=v1SessionSummary(b),delta=aa.volume-bb.volume,pct=bb.volume?(delta/bb.volume*100):0,by={};
+  (a.sets||[]).forEach(function(x){var k=exerciseMatchKey(x.name);(by[k]||(by[k]={name:x.name,now:[],prev:[]})).now.push(x);});(b.sets||[]).forEach(function(x){var k=exerciseMatchKey(x.name);(by[k]||(by[k]={name:x.name,now:[],prev:[]})).prev.push(x);});
+  var detail=Object.keys(by).map(function(k){var x=by[k],r1=x.now.reduce(function(s,z){return s+(+z.reps||0);},0),r0=x.prev.reduce(function(s,z){return s+(+z.reps||0);},0),w1=x.now.length?+x.now[0].weight||0:0,w0=x.prev.length?+x.prev[0].weight||0:0;return v3Metric(x.name,(w0+' кг × '+r0)+' → '+(w1+' кг × '+r1),'Подходы: '+x.prev.length+' → '+x.now.length);}).join('');
+  return '<div class="v3-feature-card">'+v3Metric('Сравниваемые даты',fmtDateHuman(b.date)+' → '+fmtDateHuman(a.date),'Одинаковый состав упражнений')+v3Metric('Рабочие подходы',bb.sets+' → '+aa.sets)+v3Metric('Общий объём',Math.round(bb.volume)+' → '+Math.round(aa.volume)+' кг·повт.',(delta>=0?'+':'')+Math.round(delta)+' кг·повт. · '+(pct>=0?'+':'')+Math.round(pct)+'%')+detail+'</div>';
+}
+function v3WeakMuscleCard(){
+  var load=weeklyMuscleLoad(28),groups=upperBodyMuscleGroups(),m=V23.ex(),strengthBy={};
+  Object.keys(m.m||{}).forEach(function(exName){var ds=Object.keys(m.m[exName]).sort();if(ds.length<2)return;var old=m.m[exName][ds[Math.max(0,ds.length-4)]],last=m.m[exName][ds[ds.length-1]];if(!(old>0))return;var change=(last/old-1)*100,profile=exerciseMuscleProfile(exName);(profile.primary||[]).forEach(function(g){(strengthBy[g]||(strengthBy[g]=[])).push(change);});});
+  var rows=groups.map(function(k){var trends=strengthBy[k]||[],trend=trends.length?trends.reduce(function(a,b){return a+b;},0)/trends.length:null;return {n:k,v:(load[k]||0)/4,trend:trend};}).filter(function(x){return x.v>0||x.trend!=null;}).sort(function(a,b){return a.v-b.v;}).slice(0,6);
+  if(!rows.length)return '<div class="v3-feature-card"><div class="empty">Недостаточно тренировочных данных.</div></div>';
+  return '<div class="v3-feature-card"><div class="v3-mini">Слабое звено определяется по сочетанию объёма за 4 недели и динамики расчётной силы упражнений, нагружающих эту мышцу. Низкий объём сам по себе не доказывает отставание.</div>'+rows.map(function(x){return v3Metric(x.n,v3Fmt(x.v)+' эффективных подходов/нед.',x.trend==null?'нет данных по силе':(x.trend>=0?'+':'')+Math.round(x.trend)+'% расчётной силы');}).join('')+'</div>';
+}
+function v3RestCard(){
+  var h=workoutRestAnalysisCard();return '<div class="v3-feature-card"><div class="v3-mini">Автоматическая пауза меняется по упражнению, падению повторов в предыдущем подходе, достижению целевых повторов и общей усталости. Диапазон — 45–240 секунд.</div>'+(h||'<div class="empty">Анализ фактических пауз появится после нескольких тренировок в режиме тренировки.</div>')+'</div>';
+}
+function v3RecompCard(){
+  var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return '<div class="v3-feature-card"><div class="empty">Для расчёта нужны актуальный вес и измерение процента жира с весов.</div></div>';var lean=kg*(1-fat/100),fatMass=kg-lean;
+  return '<div class="v3-feature-card"><div class="v3-mini">Калькулятор разделяет текущую сухую массу, желаемый набор мышц и целевой процент жира. Это сценарий состава тела, а не обещание набора мышц.</div><label>Целевой жир: <b id="v3RecompFatLabel">10%</b></label><input class="v3-range" id="v3RecompFat" type="range" min="8" max="20" step="1" value="10"><label style="display:block;margin-top:8px">Желаемый набор сухой массы: <b id="v3RecompGainLabel">+2,0 кг</b></label><input class="v3-range" id="v3RecompGain" type="range" min="0" max="6" step="0.5" value="2"><div id="v3RecompResult" style="margin-top:10px;font-weight:650"></div><div class="v3-mini" style="margin-top:6px">Сейчас: '+v3Fmt(kg)+' кг · жир '+v3Fmt(fat)+'% · сухая масса '+v3Fmt(lean)+' кг · жировая масса '+v3Fmt(fatMass)+' кг.</div></div>';
+}
+function bindV3Recomp(){var a=document.getElementById('v3RecompFat'),b=document.getElementById('v3RecompGain');if(!a||!b)return;var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return;var lean=kg*(1-fat/100),fm=kg-lean;function draw(){var t=+a.value,g=+b.value,target=(lean+g)/(1-t/100),targetFat=target*t/100,remove=fm-targetFat;document.getElementById('v3RecompFatLabel').textContent=t+'%';document.getElementById('v3RecompGainLabel').textContent='+'+v3Fmt(g)+' кг';document.getElementById('v3RecompResult').innerHTML='Ориентир веса: '+v3Fmt(target)+' кг<br>Набрать сухой массы: +'+v3Fmt(g)+' кг<br>'+(remove>=0?'Убрать жира: ':'Допустимый прирост жира: ')+v3Fmt(Math.abs(remove))+' кг';}a.oninput=draw;b.oninput=draw;draw();}
+function v3PhysiqueIndexCard(){
+  var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return '<div class="v3-feature-card"><div class="empty">Для индекса нужны актуальный вес и процент жира. Талия и силовые улучшат точность.</div></div>';var wa=V20.ml('waist').pop(),waist=wa&&+wa.waist,idxFat=v3Clamp(100-(fat-10)*3.1,0,100),idxWaist=waist?v3Clamp(100-(waist-75)*2.1,0,100):null;
+  var ex=V23.ex(),strength=[];Object.keys(ex.m||{}).forEach(function(n){var ds=Object.keys(ex.m[n]).sort();if(ds.length>=2){var old=ex.m[n][ds[Math.max(0,ds.length-4)]],last=ex.m[n][ds[ds.length-1]];if(old>0)strength.push((last/old-1)*100);}});var sTrend=strength.length?strength.reduce(function(a,b){return a+b;},0)/strength.length:null,idxStrength=sTrend==null?null:v3Clamp(65+sTrend*1.5,0,100);
+  var wRows=(weightLog||[]).filter(function(x){return x&&x.kg>0;}).sort(function(a,b){return a.date.localeCompare(b.date);}),trend=null;if(wRows.length>=4){var last=wRows[wRows.length-1],prev=wRows.filter(function(x){return daysBetween(x.date,last.date)>=14;}).slice(-1)[0];if(prev)trend=(last.kg/prev.kg-1)*100;}
+  var idxTrend=trend==null?null:v3Clamp(85-Math.abs(trend)*40,0,100),vals=[{v:idxFat,w:.4},{v:idxWaist,w:.25},{v:idxStrength,w:.25},{v:idxTrend,w:.1}].filter(function(x){return x.v!=null;}),score=vals.reduce(function(a,x){return a+x.v*x.w;},0)/vals.reduce(function(a,x){return a+x.w;},0);
+  return '<div class="v3-feature-card">'+v3Metric('Индекс формы',Math.round(score)+'/100','Эвристический показатель, не медицинская оценка')+v3Metric('Процент жира',v3Fmt(fat)+'%',Math.round(idxFat)+'/100')+v3Metric('Талия',waist?v3Fmt(waist)+' см':'нет замера',idxWaist==null?'не учтено':Math.round(idxWaist)+'/100')+v3Metric('Динамика силовых',sTrend==null?'нет данных':(sTrend>=0?'+':'')+v3Fmt(sTrend)+'%',idxStrength==null?'не учтено':Math.round(idxStrength)+'/100')+v3Metric('Динамика веса за период',trend==null?'нет данных':(trend>=0?'+':'')+v3Fmt(trend)+'%',idxTrend==null?'не учтено':Math.round(idxTrend)+'/100')+'<div class="v3-mini">Вес сам по себе не повышает и не снижает индекс: учитывается только его динамика. При отсутствии замеров показатель пересчитывается по доступным данным.</div></div>';
+}
+function v3RecordsCard(){
+  var ss=v1RecentSessions(100),best={};ss.forEach(function(s){(s.sets||[]).forEach(function(x){var n=x.name||'Упражнение',r=+x.reps||0,w=+x.weight||0,vol=exerciseVolume(w,r,n),e1=w>0?w*(1+r/30):r,k=exerciseMatchKey(n),z=best[k]||(best[k]={name:n,e1:0,reps:0,volume:0,weight:0,date:s.date});if(e1>z.e1){z.e1=e1;z.weight=w;z.date=s.date;}if(r>z.reps)z.reps=r;if(vol>z.volume)z.volume=vol;});});var rows=Object.keys(best).map(function(k){return best[k];}).sort(function(a,b){return b.e1-a.e1;}).slice(0,10);if(!rows.length)return '<div class="v3-feature-card"><div class="empty">Рекорды появятся после регистрации фактических подходов.</div></div>';
+  return '<div class="v3-feature-card">'+rows.map(function(x){return v3Metric(x.name,x.weight+' кг · e1RM '+v3Fmt(x.e1),fmtDateHuman(x.date)+' · максимум '+x.reps+' повт. · подход '+Math.round(x.volume)+' кг·повт.');}).join('')+'</div>';
+}
+function v3SimulatorCard(){
+  var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return '<div class="v3-feature-card"><div class="empty">Для симуляции нужны актуальный вес и измерение процента жира.</div></div>';var lean=kg*(1-fat/100),fm=kg-lean;
+  return '<div class="v3-feature-card"><div class="v3-mini">Модель учитывает ежедневный дефицит, число силовых тренировок и заданный темп прироста сухой массы. Это сценарий, не точное предсказание: реальная скорость меняется и зависит от восстановления.</div><label>Дефицит: <b id="v3DefLabel">250 ккал/день</b></label><input class="v3-range" id="v3Def" type="range" min="0" max="400" step="25" value="250"><label style="display:block;margin-top:8px">Силовые тренировки: <b id="v3FreqLabel">4 / неделю</b></label><input class="v3-range" id="v3Freq" type="range" min="2" max="5" step="1" value="4"><label style="display:block;margin-top:8px">Потенциал набора сухой массы: <b id="v3GainRateLabel">0,20 кг/мес.</b></label><input class="v3-range" id="v3GainRate" type="range" min="0" max="0.4" step="0.05" value="0.2"><label style="display:block;margin-top:8px">Цель по жиру: <b id="v3SimFatLabel">10%</b></label><input class="v3-range" id="v3SimFat" type="range" min="8" max="20" step="1" value="10"><div id="v3SimResult" style="margin-top:10px;font-weight:650"></div></div>';
+}
+function bindV3Simulator(){var ids=['v3Def','v3Freq','v3GainRate','v3SimFat'];if(!document.getElementById(ids[0]))return;var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return;var lean=kg*(1-fat/100),fatMass=kg-lean;function draw(){var deficit=+document.getElementById(ids[0]).value,freq=+document.getElementById(ids[1]).value,gain=+document.getElementById(ids[2]).value,target=+document.getElementById(ids[3]).value,monthlyFat=deficit*30.4375/7700,monthlyLean=gain*v3Clamp(freq/4,.5,1.25),f=fatMass,l=lean,months=0;while(f/(f+l)>target/100&&months<120){f=Math.max(0,f-monthlyFat);l+=monthlyLean;months++;}var result=months>=120?'Более 10 лет / сценарий не сходится':months+' мес. · вес ориентировочно '+v3Fmt(f+l)+' кг · жир '+v3Fmt(100*f/(f+l))+'%';document.getElementById('v3DefLabel').textContent=deficit+' ккал/день';document.getElementById('v3FreqLabel').textContent=freq+' / неделю';document.getElementById('v3GainRateLabel').textContent=v3Fmt(gain)+' кг/мес.';document.getElementById('v3SimFatLabel').textContent=target+'%';document.getElementById('v3SimResult').textContent=result+' (расчётный ориентир)';}ids.forEach(function(id){document.getElementById(id).oninput=draw;});draw();}
+function v3DuplicateCard(){
+  var all=sGet('trainingSessions',[])||[],dups=[],seen={};all.forEach(function(s){if(!s||s.status!=='finished'||!(s.sets||[]).length)return;var sig=(s.date||'')+'|'+(s.sets||[]).map(function(x){return [exerciseMatchKey(x.name),+x.set||0,+x.weight||0,+x.reps||0].join('@');}).sort().join(';');if(seen[sig])dups.push(s.date);else seen[sig]=1;});
+  return '<div class="v3-feature-card">'+v3Metric('Проверено записей',all.length)+v3Metric('Найдено точных совпадений',dups.length,dups.length?'Проверь историю; новые совпадения блокируются при сохранении':'Защита при сохранении включена')+'<div class="v3-mini">Две тренировки с одинаковыми упражнениями, весом, повторами и датой могут быть реальными; автоматическая защита блокирует только полное совпадение в пределах 6 часов.</div></div>';
+}
+function v3IntegrityCard(){
+  var ss=v1RecentSessions(100),flags=[];ss.forEach(function(s){var n=(s.sets||[]).length;if(n>35)flags.push(fmtDateHuman(s.date)+': '+n+' подходов в одной сессии');if(s.plannedSets&&n>s.plannedSets+8)flags.push(fmtDateHuman(s.date)+': фактических подходов больше плана на 8+');});
+  var days={};ss.forEach(function(s){(days[s.date]||(days[s.date]=[])).push(s);});Object.keys(days).forEach(function(d){if(days[d].length>2)flags.push(fmtDateHuman(d)+': '+days[d].length+' завершённых сессий');});
+  return '<div class="v3-feature-card">'+v3Metric('Проверено тренировок',ss.length)+v3Metric('Подозрительные записи',flags.length,flags.length?'Требуют ручной проверки':'Грубых аномалий не найдено')+(flags.length?'<div style="font-size:12px;color:var(--amber);">'+flags.slice(0,12).map(escapeHTML).join('<br>')+'</div>':'')+'<div class="v3-mini">Аномалии помечаются, но история автоматически не удаляется и не исправляется.</div></div>';
+}
+function v3VolumeAuditCard(){
+  var rows=[];v1RecentSessions(20).forEach(function(s){(s.sets||[]).forEach(function(x){if(rows.length<6)rows.push(x);});});if(!rows.length)return '<div class="v3-feature-card"><div class="empty">Нужны выполненные подходы для аудита.</div></div>';
+  return '<div class="v3-feature-card"><div class="v3-mini">Единая формула: вес × повторы × множитель. Для гантелей вес вводится на одну руку, поэтому множитель 2; для штанги и собственного веса — 1. Для подтягиваний учитывается масса тела в журнале, когда она доступна.</div>'+rows.map(function(x){var m=exerciseVolumeMultiplier(x.name),v=exerciseVolume(x.weight,x.reps,x.name);return v3Metric(x.name,v3Fmt(v,0)+' кг·повт.',(+x.weight||0)+' кг × '+(+x.reps||0)+' повт. × '+m);}).join('')+'</div>';
+}
+function v3ProgressionCard(){
+  var names=[],seen={};v1RecentSessions(15).forEach(function(s){(s.sets||[]).forEach(function(x){var k=exerciseMatchKey(x.name);if(!seen[k]){seen[k]=1;names.push(x.name);}});});var rows=[];names.forEach(function(n){var h=collectExerciseHistory(n);if(!h.length)return;var last=h[h.length-1],nx=suggestNextSession(last,n);if(nx)rows.push({n:n,last:last,nx:nx});});
+  if(!rows.length)return '<div class="v3-feature-card"><div class="empty">Пока недостаточно данных для контроля прогрессии.</div></div>';
+  return '<div class="v3-feature-card">'+rows.slice(0,8).map(function(x){var old=(isBodyweightName(x.n)?'собственный вес':x.last.weight+' кг')+' × '+x.last.sets;var next=(isBodyweightName(x.n)?'собственный вес':x.nx.weight+' кг')+' × '+x.nx.sets;return v3Metric(x.n,next,'Было: '+old+' · '+x.nx.text);}).join('')+'<div class="v3-mini">Если вес и повторы остаются прежними, приложение должно показать причину — например, разгрузку или отсутствие безопасного шага веса.</div></div>';
+}
+function v3ValidationCard(){
+  var r=runAppSelfTests();return '<div class="v3-feature-card">'+v3Metric('Автотесты',r.failed?'Ошибок: '+r.failed:'Пройдено: '+r.passed,'Проверки приложения при открытии аналитики')+'<div class="v3-mini">При сохранении плана проверяются дата, название упражнения, вес и фактические повторы. Ошибочная запись не перезаписывает предыдущую.</div><button class="btn ghost" id="v3RunTests" style="width:100%;margin-top:8px;">Повторить проверку</button></div>';
+}
+function v3WeeklyRecordCard(){
+  var ss=v1RecentSessions(100),week=shiftDate(todayStr(),-((new Date(todayStr()+'T00:00:00').getDay()+6)%7)),records=[];ss.filter(function(s){return s.date>=week;}).forEach(function(s){(s.sets||[]).forEach(function(x){var prior=ss.filter(function(p){return p.date<week;}).flatMap(function(p){return (p.sets||[]).filter(function(y){return exerciseMatchKey(y.name)===exerciseMatchKey(x.name);});}),w=+x.weight||0,r=+x.reps||0,score=w>0?w*(1+r/30):r,best=prior.reduce(function(m,y){return Math.max(m,(+y.weight||0)>0?(+y.weight||0)*(1+(+y.reps||0)/30):(+y.reps||0));},0);if(score>best)records.push({name:x.name,score:score,date:s.date,weight:w,reps:r});});});
+  records.sort(function(a,b){return b.score-a.score;});if(records.length){var x=records[0];return '<div class="v3-feature-card">🏆 <b>Рекорд недели: '+escapeHTML(x.name)+'</b><div style="font-size:12px;margin-top:6px">'+x.weight+' кг × '+x.reps+' · '+fmtDateHuman(x.date)+' · новый максимум расчётной силы.</div></div>';}
+  var last=ss[0];if(!last)return '<div class="v3-feature-card"><div class="empty">Рекорд недели появится после первой тренировки.</div></div>';
+  var sum=v1SessionSummary(last);return '<div class="v3-feature-card">🏅 <b>Пока без нового личного рекорда</b><div class="v3-mini">Последняя тренировка: '+fmtDateHuman(last.date)+' · '+sum.sets+' подходов · '+Math.round(sum.volume)+' кг·повт. Продолжай сравнивать сопоставимые тренировки.</div></div>';
+}
+function v3MuscleMotionCard(){
+  var load=weeklyMuscleLoad(7),names=['Грудь','Широчайшие','Спина','Бицепс','Трицепс','Передняя дельта','Средняя дельта','Задняя дельта','Пресс','Квадрицепс','Ягодицы','Задняя поверхность бедра'];
+  var colors={};names.forEach(function(n){var v=load[n]||0;colors[n]=v>=8?'#3d7048':(v>0?'#e8a33d':'#d9d4c7');});
+  var shape=function(x,y,w,h,n,rx){return '<rect class="'+(load[n]>0?'v3-active':'')+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(rx||5)+'" fill="'+colors[n]+'" stroke="#8d887d" stroke-width=".6"/>';};
+  var svg='<svg viewBox="0 0 240 220" style="width:100%;max-width:380px;display:block;margin:auto"><circle cx="120" cy="15" r="11" fill="#cfc8b8"/><rect x="110" y="27" width="20" height="12" rx="5" fill="#cfc8b8"/>';
+  svg+=shape(86,39,68,35,'Грудь',9)+shape(86,77,68,38,'Пресс',7)+shape(70,42,15,28,'Передняя дельта',7)+shape(155,42,15,28,'Передняя дельта',7)+shape(57,69,12,39,'Бицепс',5)+shape(171,69,12,39,'Бицепс',5)+shape(44,110,12,38,'Трицепс',5)+shape(184,110,12,38,'Трицепс',5)+shape(88,117,28,42,'Квадрицепс',6)+shape(124,117,28,42,'Квадрицепс',6)+shape(91,162,22,32,'Задняя поверхность бедра',6)+shape(127,162,22,32,'Задняя поверхность бедра',6)+shape(91,194,16,20,'Ягодицы',5)+shape(133,194,16,20,'Ягодицы',5);
+  svg+='<g transform="translate(0,0)"><path d="M86 39 L70 42 L57 69 L44 110 M154 39 L170 42 L183 69 L196 110" fill="none" stroke="#8d887d" stroke-width="3" stroke-linecap="round"/></g></svg>';
+  return '<div class="v3-feature-card"><div class="v3-muscle-map">'+svg+'</div><div class="v3-mini">Нагрузка за последние 7 дней: зелёный — 8+ эффективных подходов, оранжевый — 1–7, серый — нет записанной нагрузки. Подсветка пульсирует. Это карта зарегистрированных подходов, не прямое измерение восстановления мышц.</div>'+names.map(function(n){var v=load[n]||0;return '<div class="v3-metric"><span>'+n+'</span><b>'+v3Fmt(v)+'</b></div>';}).join('')+'</div>';
+}
+function v3AppearanceCard(){
+  var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return '<div class="v3-feature-card"><div class="empty">Для проекции нужны актуальный вес и процент жира.</div></div>';var lean=kg*(1-fat/100);return '<div class="v3-feature-card"><div class="v3-mini">Математическая проекция при сохранении текущей сухой массы '+v3Fmt(lean)+' кг. Она не моделирует распределение жира, кожу, генетику или рост мышц.</div>'+[20,17,15,12,10].map(function(t){var target=lean/(1-t/100),change=kg-target;return v3Metric(t+'% жира',v3Fmt(target)+' кг',(change>=0?'−':'+')+v3Fmt(Math.abs(change))+' кг к текущему весу');}).join('')+'</div>';
+}
+function v3CoachCard(){
+  var msgs=[],today=computeTotals(getDiary(todayStr())),target=activeGoals(todayStr()),rows=getWorkouts(todayStr())||[],plan=rows.filter(function(x){return x&&x.planned&&!x.done;}),fat=bodyFatPercent(),kg=bodyKgNow(),plateaus=exercisePlateaus(56),fatigue=recentTrainingFatigue();
+  if(today.protein<(target.protein||150))msgs.push('Питание: белок '+Math.round(today.protein)+' из '+(target.protein||150)+' г. Если день ещё не закончен, приоритет — добрать белок.');else msgs.push('Питание: белковая цель выполнена ('+Math.round(today.protein)+' г). Дальше ориентируйся на дневную и недельную калорийность.');
+  if(today.kcal>(target.kcal||0))msgs.push('Калории: уже '+Math.round(today.kcal)+' из '+Math.round(target.kcal)+' ккал. Не нужно компенсировать это голоданием или дополнительным объёмом тренировки.');
+  if(plan.length)msgs.push('Тренировка сегодня: в плане '+plan.length+' упражнений. Выполни план без добавления лишних подходов.');else if(fatigue&&fatigue.high)msgs.push('Восстановление: нагрузка высокая. Сегодня не добавляй объём; при необходимости используй лёгкий день.');else msgs.push('Тренировка: ориентируйся на ближайший запланированный день и прогрессию в карточке упражнений.');
+  if(plateaus.length)msgs.push('Следующий фокус: проверь плато в '+plateaus.slice(0,2).map(function(x){return x.name;}).join(', ')+'. Сохрани технику и сравни следующую сопоставимую сессию.');
+  else msgs.push('Следующий фокус: зафиксируй фактические повторы и отдых — так прогноз нагрузки будет точнее.');
+  return '<div class="v3-feature-card">'+msgs.map(function(x){return '<div style="font-size:12px;line-height:1.5;padding:6px 0;border-bottom:1px solid var(--line)">• '+escapeHTML(x)+'</div>';}).join('')+'<div class="v3-mini" style="margin-top:7px">Ежедневные подсказки основаны на записях приложения. Они не заменяют тренера или медицинскую оценку.</div></div>';
+}
+function v3ProgressPhotoCard(){
+  var photos=(sGet('progressPhotos',[])||[]).slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));}),angles=[['front','Спереди'],['side','Сбоку'],['back','Сзади']],st=V19.state(),fat=st&&st.pct,kg=bodyKgNow();
+  return '<div class="v3-feature-card"><div class="v3-mini">Снимки хранятся на устройстве. Добавляй три ракурса в одну дату; вес и процент жира фиксируются автоматически по последним доступным измерениям.</div><label>Дата фото</label><input id="progressPhotoDate" type="date" value="'+todayStr()+'" style="width:100%;margin:4px 0 8px;padding:8px;border:1px solid var(--line);border-radius:8px"><label>Ракурс</label><select id="progressPhotoAngle" style="width:100%;margin:4px 0 8px;padding:8px;border:1px solid var(--line);border-radius:8px">'+angles.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>';}).join('')+'</select><input id="progressPhotoInput" type="file" accept="image/*" style="display:none"><button class="btn primary" id="addProgressPhoto" style="width:100%">＋ Добавить фото</button>'+(photos.length>=2?'<button class="btn ghost" id="comparePhotos" style="width:100%;margin-top:7px">Сравнить одинаковый ракурс</button>':'')+(photos.length?'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px">'+photos.slice(0,18).map(function(p){var a=angles.find(function(x){return x[0]===p.angle;});return '<div style="min-width:0"><img src="'+p.data+'" alt="Фото формы" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:9px"><div style="font-size:10px;color:var(--muted)">'+escapeHTML(p.date||'')+' · '+(a?a[1]:'ракурс не указан')+'</div><div style="font-size:10px;color:var(--muted)">'+(p.weightKg?v3Fmt(p.weightKg)+' кг':'')+(p.fatPct?' · '+v3Fmt(p.fatPct)+'%':'')+'</div><button class="btn ghost" data-photo-del="'+escapeHTML(p.id)+'" style="width:100%;padding:4px;font-size:10px">Удалить</button></div>';}).join('')+'</div>':'<div class="empty" style="padding:12px 0">Пока нет фотографий</div>')+'<div class="v3-mini" style="margin-top:8px">Последние измерения: '+(kg?v3Fmt(kg)+' кг':'вес —')+' · '+(fat!=null?v3Fmt(fat)+'% жира':'жир —')+'.</div></div>';
+}
+function bindV3ProgressPhotos(){
+  var b=document.getElementById('addProgressPhoto'),inp=document.getElementById('progressPhotoInput');if(b&&inp)b.onclick=function(){inp.click();};
+  if(inp)inp.onchange=function(){var file=inp.files&&inp.files[0];if(!file)return;if(!/^image\//.test(file.type)||file.size>15*1024*1024){showToast('Выбери изображение до 15 МБ');return;}var reader=new FileReader();reader.onload=function(){var im=new Image();im.onload=function(){var scale=Math.min(1,1100/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);var st=V19.state(),arr=sGet('progressPhotos',[]),date=(document.getElementById('progressPhotoDate')||{}).value||todayStr(),angle=(document.getElementById('progressPhotoAngle')||{}).value||'front';arr.push({id:uid(),date:date,angle:angle,data:c.toDataURL('image/jpeg',.68),weightKg:bodyKgNow(),fatPct:st&&st.pct!=null?st.pct:null});if(arr.length>30)arr=arr.slice(-30);sSet('progressPhotos',arr);showToast('Фото сохранено · '+({front:'спереди',side:'сбоку',back:'сзади'}[angle]||angle));render();};im.onerror=function(){showToast('Не удалось прочитать изображение');};im.src=reader.result;};reader.readAsDataURL(file);};
+  document.querySelectorAll('[data-photo-del]').forEach(function(x){x.onclick=function(){var id=x.getAttribute('data-photo-del');sSet('progressPhotos',(sGet('progressPhotos',[])||[]).filter(function(z){return String(z.id)!==String(id);}));render();};});
+  var cmp=document.getElementById('comparePhotos');if(cmp)cmp.onclick=openV3PhotoCompare;
+}
+function openV3PhotoCompare(){
+  var ph=(sGet('progressPhotos',[])||[]).filter(function(x){return x.angle;}).sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''));}),root=document.getElementById('modalRoot');if(ph.length<2){showToast('Нужно минимум два фото с указанным ракурсом');return;}
+  var available=['front','side','back'].filter(function(a){return ph.filter(function(x){return x.angle===a;}).length>=2;});if(!available.length){showToast('Для сравнения добавь два фото одного ракурса');return;}
+  var angle=available[0];function paint(){var xs=ph.filter(function(x){return x.angle===angle;}),a=xs[0],b=xs[xs.length-1];root.querySelector('#v3PhotoBody').innerHTML='<div style="display:flex;gap:8px"><div style="flex:1"><img src="'+a.data+'" style="width:100%;border-radius:9px"><div class="v3-mini">'+escapeHTML(a.date)+' · '+(a.weightKg?v3Fmt(a.weightKg)+' кг':'')+'</div></div><div style="flex:1"><img src="'+b.data+'" style="width:100%;border-radius:9px"><div class="v3-mini">'+escapeHTML(b.date)+' · '+(b.weightKg?v3Fmt(b.weightKg)+' кг':'')+'</div></div></div><div class="v3-mini" style="margin-top:7px">'+(a.fatPct!=null?v3Fmt(a.fatPct)+'%':'—')+' → '+(b.fatPct!=null?v3Fmt(b.fatPct)+'%':'—')+' жира</div>';}
+  root.innerHTML='<div class="overlay" id="v3PhotoOverlay"><div class="sheet"><h2>Сравнение фото</h2><select id="v3PhotoAngle" style="width:100%;padding:8px">'+available.map(function(x){return '<option value="'+x+'">'+({front:'Спереди',side:'Сбоку',back:'Сзади'}[x])+'</option>';}).join('')+'</select><div id="v3PhotoBody" style="margin-top:9px"></div><button class="btn ghost" id="v3PhotoClose" style="width:100%;margin-top:10px">Закрыть</button></div></div>';
+  root.querySelector('#v3PhotoAngle').onchange=function(){angle=this.value;paint();};root.querySelector('#v3PhotoClose').onclick=closeModal;root.querySelector('#v3PhotoOverlay').onclick=function(e){if(e.target.id==='v3PhotoOverlay')closeModal();};paint();activateModal();
+}
+function v3ProjectionCard(){return '<div class="v3-feature-card"><div class="v3-mini">При сохранении текущей сухой массы. Изменение внешнего вида индивидуально; процент жира на бытовых весах имеет погрешность.</div>'+v3AppearanceCard()+'</div>';}
+progressPhotoCard=v3ProgressPhotoCard;bindProgressPhotos=bindV3ProgressPhotos;
+function bindV3ReportPrefs(root){root.querySelectorAll('[data-v1-pref]').forEach(function(el){el.onchange=function(){var p=sGet('v1ReportPrefs',{})||{},k=el.getAttribute('data-v1-pref'),v=p[k]||{enabled:true,open:false};v.enabled=!!el.checked;p[k]=v;sSet('v1ReportPrefs',p);render();};});root.querySelectorAll('[data-v1-open]').forEach(function(el){el.ontoggle=function(){var p=sGet('v1ReportPrefs',{})||{},k=el.getAttribute('data-v1-open'),v=p[k]||{enabled:true,open:false};v.open=!!el.open;p[k]=v;sSet('v1ReportPrefs',p);};});}
+function v3RenderReport(content,fab){
+  if(fab)fab.innerHTML='';var h='<div id="v3Analytics"><div class="v3-mini">Версия 3 · аналитика, прогресс, контроль данных. Каждый блок можно скрыть и свернуть; настройки сохраняются.</div>';
+  h+=v3Block('nutrition','Питание',function(){return V22.analyticsNutrition();});
+  h+=v3Block('weight','Вес и состав тела',function(){return V22.analyticsWeight();});
+  h+=v3Block('training','Тренировки и силовые',function(){return V22.analyticsTraining();});
+  h+=v3Block('quality','1. Качество тренировки',v3TrainingQualityCard);
+  h+=v3Block('forecast','2. Прогноз следующего результата',v3StrengthForecastCard);
+  h+=v3Block('compare','3. Сравнение одинаковых тренировок',v3CompareCard);
+  h+=v3Block('weak','4. Слабые мышечные группы',v3WeakMuscleCard);
+  h+=v3Block('rest','5. Умный отдых',v3RestCard);
+  h+=v3Block('photos','6. Фотодневник формы',v3ProgressPhotoCard);
+  h+=v3Block('recomp','7. Калькулятор рекомпозиции',v3RecompCard);
+  h+=v3Block('index','8. Индекс физической формы',v3PhysiqueIndexCard);
+  h+=v3Block('records','9. Личные рекорды',v3RecordsCard);
+  h+=v3Block('simulator','10. Симулятор внешнего результата',v3SimulatorCard);
+  h+=v3Block('duplicates','11. Защита от двойного учёта',v3DuplicateCard);
+  h+=v3Block('integrity','12. Достоверность истории',v3IntegrityCard);
+  h+=v3Block('volume','13. Проверка расчёта объёма',v3VolumeAuditCard);
+  h+=v3Block('progression','14. Контроль прогрессии',v3ProgressionCard);
+  h+=v3Block('validation','15. Целостность данных',v3ValidationCard);
+  h+=v3Block('lastset','16. Режим «Последний подход»',function(){var st=workoutFlowState(),cur=st&&st.queue&&st.queue[st.index];return '<div class="v3-feature-card">'+(cur?'<b>Сейчас: '+escapeHTML(cur.name)+'</b><div class="v3-mini">Подход '+cur.set+' из '+cur.total+' · цель '+(cur.targetReps||'не задана')+' повторений. В режиме тренировки счётчик показывает, сколько повторов осталось до цели.</div>':'<div class="empty">Запусти режим тренировки — счётчик появится в активном подходе.</div>')+'</div>';});
+  h+=v3Block('weekly','17. Рекорд недели',v3WeeklyRecordCard);
+  h+=v3Block('muscle','18. Мышцы в движении',v3MuscleMotionCard);
+  h+=v3Block('appearance','19. Прогноз внешнего вида',v3ProjectionCard);
+  h+=v3Block('coach','20. Персональный тренер',v3CoachCard);
+  h+='</div><div class="section-title">Резервная копия</div><div class="card"><button class="btn primary" id="v3AnalyticsExport" style="width:100%;margin-bottom:8px">Экспорт JSON</button><button class="btn ghost" id="v3AnalyticsImport" style="width:100%">Импорт JSON</button><input type="file" id="v3AnalyticsImportFile" accept="application/json,.json,text/plain" style="display:none"></div>';
+  content.innerHTML=h;bindV3ReportPrefs(content);bindV3Recomp();bindV3Simulator();bindV3ProgressPhotos();
+  var ex=document.getElementById('v3AnalyticsExport');if(ex)ex.onclick=exportData;var im=document.getElementById('v3AnalyticsImport'),file=document.getElementById('v3AnalyticsImportFile');if(im&&file){im.onclick=function(){file.click();};file.onchange=importData;}
+  var tests=document.getElementById('v3RunTests');if(tests)tests.onclick=function(){var r=runAppSelfTests();showToast(r.failed?'Ошибок: '+r.failed:'Проверка пройдена: '+r.passed);render();};
+}
+renderReportTab=function(content,fab){try{v3RenderReport(content,fab);}catch(e){console.error('v3 analytics render error',e);content.innerHTML='<div class="card" style="border:1px solid var(--red)">Ошибка аналитики: '+escapeHTML(e&&e.message||String(e))+'<button class="btn ghost" onclick="render()" style="width:100%;margin-top:8px">Повторить</button></div>';}};
+try{if(activeTab==='diary'&&typeof V22!=='undefined'&&V22&&typeof V22.water==='function')render();}catch(e){console.error('v3 startup render',e);}
+/* End version 3 feature layer */
+
 </script>
 </body>
 </html>
-<!-- v1.2 release: no service-worker registration; automatic nutrition, stages, workout rollover and volume progression. -->
+<!-- v3 release: 20 feature suite; no service-worker registration; schema remains 15. -->

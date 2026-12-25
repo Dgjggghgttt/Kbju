@@ -918,6 +918,7 @@ function getLastRealSession(exerciseName, beforeDate){
   // брать цель из старой среды, игнорируя завершённую тренировку понедельника.
   var completed = eligible.filter(function(h){ return h.done === true; });
   var pool = completed.length ? completed : eligible.filter(function(h){ return h.planned !== true; });
+  pool.sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''));});
   return pool.length ? pool[pool.length-1] : null;
 }
 
@@ -1152,6 +1153,24 @@ function prepareWorkoutsForDate(date){
     replacementsChanged=true;
   });
   if(replacementsChanged) saveWorkouts(date,list);
+  // Автоплан обновляется, если после его расчёта появилась новая выполненная тренировка.
+  // Ручные изменения не трогаем: пользовательские строки имеют auto !== true.
+  if(!isPlanCustom(date)){
+    var planTpl=WORKOUT_TEMPLATES[code]||[],planRefresh=false;
+    list.forEach(function(w){
+      if(!w||w.done||w.planned!==true||w.auto!==true)return;
+      var lastReal=getLastRealSession(w.name,date);
+      if(!lastReal||!lastReal.date)return;
+      var item=planTpl.find(function(t){return resolveExerciseReplacement(t.name)===resolveExerciseReplacement(w.name);});
+      if(!item)return;
+      var freshPlan=planForExercise(Object.assign({},item,{name:w.name}),date);
+      if(!freshPlan)return;
+      if(String(w.targetSets||'')===String(freshPlan.sets||'')&&Number(w.targetWeight!=null?w.targetWeight:w.weight)===Number(freshPlan.weight))return;
+      w.weight=freshPlan.weight;w.targetWeight=freshPlan.weight;w.targetSets=freshPlan.sets;
+      w.advice=freshPlan.text;w.fromDate=freshPlan.fromDate||lastReal.date;planRefresh=true;
+    });
+    if(planRefresh)saveWorkouts(date,list);
+  }
   if(isPlanCustom(date)) return; // пользователь менял/удалял упражнения — не пересоздаём план
 
   // Пусто → создаём план по шаблону дня
@@ -3159,16 +3178,26 @@ function bindWorkoutFlow(){
   };
   var finish=document.getElementById('workoutFlowFinish');if(finish)finish.onclick=function(){var st=workoutFlowState();if(st)workoutFlowFinish(st);};
   if(_workoutFlowInterval)clearInterval(_workoutFlowInterval);
-  if(workoutFlowState()&&workoutFlowState().status!=='finished')_workoutFlowInterval=setInterval(function(){
-    var st=workoutFlowState();if(!st)return;var c=document.getElementById('workoutFlowClock'),h=document.getElementById('workoutFlowHint'),b=document.getElementById('workoutFlowAction');if(!c)return;
-    var sec=st.status==='rest'?Math.max(0,Math.ceil((st.restEnd-Date.now())/1000)):Math.max(0,Math.floor((Date.now()-st.setStarted)/1000));
-    c.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  function refreshWorkoutFlowClock(){
+    var st=workoutFlowState();if(!st||st.status==='finished')return;
+    if(st.status==='set'&&!Number.isFinite(+st.setStarted)){st.setStarted=Date.now();sSet(workoutFlowKey(currentDate),st);}
+    if(st.status==='rest'&&!Number.isFinite(+st.restEnd)){st.restEnd=Date.now();sSet(workoutFlowKey(currentDate),st);}
+    var c=document.getElementById('workoutFlowClock'),h=document.getElementById('workoutFlowHint'),b=document.getElementById('workoutFlowAction');
+    var sec=st.status==='rest'?Math.max(0,Math.ceil((+st.restEnd-Date.now())/1000)):Math.max(0,Math.floor((Date.now()-(+st.setStarted||Date.now()))/1000));
+    if(c)c.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
     if(st.status==='rest'){
       if(h)h.textContent=sec===0?'Пауза закончилась · готов к следующему подходу':'Отдых · '+Math.ceil(sec/60)+' мин';
       if(b)b.textContent=sec===0?'Начать следующий подход':'Пропустить паузу';
       if(sec===0&&st._notified!==true){st._notified=true;sSet(workoutFlowKey(currentDate),st);if(navigator.vibrate)navigator.vibrate([180,100,180]);workoutFlowSpeak('Отдых закончен. Можно начинать следующий подход.');}
     }
-  },500);
+  }
+  refreshWorkoutFlowClock();
+  if(workoutFlowState()&&workoutFlowState().status!=='finished')_workoutFlowInterval=setInterval(refreshWorkoutFlowClock,250);
+  if(!window._workoutFlowVisibilityBound){
+    window._workoutFlowVisibilityBound=true;
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshWorkoutFlowClock();});
+    window.addEventListener('pageshow',refreshWorkoutFlowClock);
+  }
 }
 function workoutSessionCard(){
   var key='workoutSession:'+currentDate,st=sGet(key,null),elapsed=st&&st.started?Math.max(0,Math.round(((st.ended||Date.now())-st.started)/60000)):0;
@@ -3597,7 +3626,7 @@ function renderWorkoutsTab(content,fab){
   }else{
   html+='<div class="card"><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">План на выбранный день. Фактические подходы сохраняются отдельно в журнале.</div>';
   if(rows.length){
-    html+=orderWorkoutRows(rows).map(function(w,i){var realIndex=rows.indexOf(w),last=getLastRealSession(w.name,currentDate),lastLine=last?'Прошлый раз: '+(isBodyweightName(w.name)?'собственный вес · ':(last.weight!=null?last.weight+' кг · ':''))+(last.sets||'—')+' · '+fmtDateHuman(last.date):'Пока нет выполненных записей';return '<div class="entry" style="flex-wrap:wrap;"><div class="name" data-plan-muscle-index="'+realIndex+'" style="flex:1;min-width:150px;cursor:pointer;">'+escapeHTML(w.name||'Упражнение')+' <span style="color:var(--green);font-size:10px;">ⓘ мышцы</span><div style="font-size:11px;color:var(--muted);">'+escapeHTML((isBodyweightName(w.name)?'собственный вес · ':(w.targetWeight!=null?w.targetWeight+' кг · ':''))+(w.targetSets||w.sets||'План не задан'))+'</div><div style="font-size:10px;color:var(--green);margin-top:3px;">'+escapeHTML(lastLine)+'</div></div><button class="btn ghost" data-wedit-index="'+realIndex+'">Изменить</button><button class="btn ghost" data-wreplace-index="'+realIndex+'">Заменить</button><button class="del" data-wdelete-index="'+realIndex+'">✕</button></div>';}).join('');
+    html+=orderWorkoutRows(rows).map(function(w,i){var realIndex=rows.indexOf(w),last=getLastRealSession(w.name,currentDate),lastLine=last?'Прошлый раз: '+(isBodyweightName(w.name)?'собственный вес · ':(last.weight!=null?last.weight+' кг · ':''))+(last.sets||'—')+' · '+fmtDateHuman(last.date):'Пока нет выполненных записей';return '<div class="entry" style="flex-wrap:wrap;"><div class="name" data-plan-muscle-index="'+realIndex+'" style="flex:1;min-width:150px;cursor:pointer;">'+escapeHTML(w.name||'Упражнение')+' <span style="color:var(--green);font-size:10px;">ⓘ '+escapeHTML(muscleGroupForExercise(w.name))+'</span><div style="font-size:11px;color:var(--muted);">'+escapeHTML((isBodyweightName(w.name)?'собственный вес · ':(w.targetWeight!=null?w.targetWeight+' кг · ':''))+(w.targetSets||w.sets||'План не задан'))+'</div><div style="font-size:10px;color:var(--green);margin-top:3px;">'+escapeHTML(lastLine)+'</div></div><button class="btn ghost" data-wedit-index="'+realIndex+'">Изменить</button><button class="btn ghost" data-wreplace-index="'+realIndex+'">Заменить</button><button class="del" data-wdelete-index="'+realIndex+'">✕</button></div>';}).join('');
   }else html+='<div class="empty">На этот день пока нет упражнений.</div>';
   html+='<button class="btn ghost" id="wAdd" style="width:100%;margin-top:8px;">＋ Добавить упражнение</button><button class="btn ghost" id="wSuggest" style="width:100%;margin-top:6px;">Подобрать упражнения</button><button class="btn ghost" id="wSeed" style="width:100%;margin-top:6px;">Подставить план с прогрессией</button><button class="btn ghost" id="wLibrary" style="width:100%;margin-top:6px;">База упражнений</button></div>';
   }
@@ -4683,6 +4712,12 @@ function effectiveMuscleSets(workout){
   // Пока нет объективной информации о близости к отказу: каждый записанный
   // рабочий подход учитывается одинаково. RIR не влияет на объём и аналитику.
   var reps=parseSetArray(workout.sets), p=exerciseMuscleProfile(workout.name), out={}, total=reps.length;
+  // Старые карточки упражнений иногда содержат общее значение «Спина».
+  // Для расчёта используем классификацию по названию конкретного движения.
+  if(p.primary.some(function(m){return /^(спина|спина и бицепс|мышцы)$/i.test(String(m||''));})){
+    var inferred=exerciseMuscleRules(workout.name);
+    if(inferred&&inferred.primary&&inferred.primary[0]!=='Не распределено')p=inferred;
+  }
   p.primary.forEach(function(m){out[m]=(out[m]||0)+total;});
   p.secondary.forEach(function(x){out[x[0]]=(out[x[0]]||0)+total*x[1];});
   return out;
@@ -6948,13 +6983,14 @@ function v3WeeklyRecordCard(){
   var sum=v1SessionSummary(last);return '<div class="v3-feature-card">🏅 <b>Пока без нового личного рекорда</b><div class="v3-mini">Последняя тренировка: '+fmtDateHuman(last.date)+' · '+sum.sets+' подходов · '+Math.round(sum.volume)+' кг·повт. Продолжай сравнивать сопоставимые тренировки.</div></div>';
 }
 function v3MuscleMotionCard(){
-  var load=weeklyMuscleLoad(7),names=['Грудь','Широчайшие','Спина','Бицепс','Трицепс','Передняя дельта','Средняя дельта','Задняя дельта','Пресс','Квадрицепс','Ягодицы','Задняя поверхность бедра'];
+  var load=weeklyMuscleLoad(7),names=['Грудь','Широчайшие','Верх спины','Трапеции','Бицепс','Брахиалис','Трицепс','Передняя дельта','Средняя дельта','Задняя дельта','Пресс','Квадрицепс','Ягодицы','Задняя поверхность бедра','Разгибатели спины'];
   var colors={};names.forEach(function(n){var v=load[n]||0;colors[n]=v>=8?'#3d7048':(v>0?'#e8a33d':'#d9d4c7');});
-  var shape=function(x,y,w,h,n,rx){return '<rect class="'+(load[n]>0?'v3-active':'')+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(rx||5)+'" fill="'+colors[n]+'" stroke="#8d887d" stroke-width=".6"/>';};
-  var svg='<svg viewBox="0 0 240 220" style="width:100%;max-width:380px;display:block;margin:auto"><circle cx="120" cy="15" r="11" fill="#cfc8b8"/><rect x="110" y="27" width="20" height="12" rx="5" fill="#cfc8b8"/>';
-  svg+=shape(86,39,68,35,'Грудь',9)+shape(86,77,68,38,'Пресс',7)+shape(70,42,15,28,'Передняя дельта',7)+shape(155,42,15,28,'Передняя дельта',7)+shape(57,69,12,39,'Бицепс',5)+shape(171,69,12,39,'Бицепс',5)+shape(44,110,12,38,'Трицепс',5)+shape(184,110,12,38,'Трицепс',5)+shape(88,117,28,42,'Квадрицепс',6)+shape(124,117,28,42,'Квадрицепс',6)+shape(91,162,22,32,'Задняя поверхность бедра',6)+shape(127,162,22,32,'Задняя поверхность бедра',6)+shape(91,194,16,20,'Ягодицы',5)+shape(133,194,16,20,'Ягодицы',5);
-  svg+='<g transform="translate(0,0)"><path d="M86 39 L70 42 L57 69 L44 110 M154 39 L170 42 L183 69 L196 110" fill="none" stroke="#8d887d" stroke-width="3" stroke-linecap="round"/></g></svg>';
-  return '<div class="v3-feature-card"><div class="v3-muscle-map">'+svg+'</div><div class="v3-mini">Нагрузка за последние 7 дней: зелёный — 8+ эффективных подходов, оранжевый — 1–7, серый — нет записанной нагрузки. Подсветка пульсирует. Это карта зарегистрированных подходов, не прямое измерение восстановления мышц.</div>'+names.map(function(n){var v=load[n]||0;return '<div class="v3-metric"><span>'+n+'</span><b>'+v3Fmt(v)+'</b></div>';}).join('')+'</div>';
+  var shape=function(x,y,w,h,n,rx){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(rx||5)+'" fill="'+(colors[n]||'#d9d4c7')+'" stroke="#8d887d" stroke-width=".6"/>';};
+  var front='<svg viewBox="0 0 180 220" style="width:100%;max-width:180px"><text x="90" y="12" text-anchor="middle" font-size="9" fill="currentColor">Вид спереди</text><circle cx="90" cy="27" r="10" fill="#cfc8b8"/><rect x="82" y="38" width="16" height="9" rx="4" fill="#cfc8b8"/>'+
+    shape(55,48,70,34,'Грудь',9)+shape(55,84,70,30,'Пресс',7)+shape(39,49,14,25,'Передняя дельта',7)+shape(127,49,14,25,'Передняя дельта',7)+shape(28,78,11,35,'Бицепс',5)+shape(141,78,11,35,'Бицепс',5)+shape(18,115,10,31,'Трицепс',5)+shape(152,115,10,31,'Трицепс',5)+shape(61,119,24,44,'Квадрицепс',6)+shape(95,119,24,44,'Квадрицепс',6)+shape(62,166,22,22,'Ягодицы',5)+shape(96,166,22,22,'Ягодицы',5)+'</svg>';
+  var back='<svg viewBox="0 0 180 220" style="width:100%;max-width:180px"><text x="90" y="12" text-anchor="middle" font-size="9" fill="currentColor">Вид сзади</text><circle cx="90" cy="27" r="10" fill="#cfc8b8"/><rect x="82" y="38" width="16" height="9" rx="4" fill="#cfc8b8"/>'+
+    shape(55,48,70,35,'Широчайшие',9)+shape(68,49,44,18,'Верх спины',6)+shape(76,42,28,12,'Трапеции',5)+shape(39,49,14,25,'Задняя дельта',7)+shape(127,49,14,25,'Задняя дельта',7)+shape(28,78,11,35,'Трицепс',5)+shape(141,78,11,35,'Трицепс',5)+shape(61,119,24,44,'Задняя поверхность бедра',6)+shape(95,119,24,44,'Задняя поверхность бедра',6)+shape(62,166,22,22,'Ягодицы',5)+shape(96,166,22,22,'Ягодицы',5)+shape(80,87,20,27,'Разгибатели спины',5)+'</svg>';
+  return '<div class="v3-feature-card"><div class="v3-muscle-map" style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">'+front+back+'</div><div class="v3-mini">Нагрузка за последние 7 дней: зелёный — 8+ эффективных подходов, оранжевый — 1–7, серый — нет записанной нагрузки. Основные и вспомогательные мышцы считаются отдельно; карта показывает расчётную нагрузку, а не прямое измерение восстановления.</div>'+names.map(function(n){var v=load[n]||0;return '<div class="v3-metric"><span>'+n+'</span><b>'+v3Fmt(v)+'</b></div>';}).join('')+'</div>';
 }
 function v3AppearanceCard(){
   var kg=bodyKgNow(),fat=bodyFatPercent();if(!(kg>0)||!hasScaleBodyFat())return '<div class="v3-feature-card"><div class="empty">Для проекции нужны актуальный вес и процент жира.</div></div>';var lean=kg*(1-fat/100);return '<div class="v3-feature-card"><div class="v3-mini">Математическая проекция при сохранении текущей сухой массы '+v3Fmt(lean)+' кг. Она не моделирует распределение жира, кожу, генетику или рост мышц.</div>'+[20,17,15,12,10].map(function(t){var target=lean/(1-t/100),change=kg-target;return v3Metric(t+'% жира',v3Fmt(target)+' кг',(change>=0?'−':'+')+v3Fmt(Math.abs(change))+' кг к текущему весу');}).join('')+'</div>';

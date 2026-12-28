@@ -232,7 +232,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 6">
     <span class="app-build-name">КБЖУ · ТРЕКЕР ФОРМЫ</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 7</span>
+    <span class="app-build-version">ВЕРСИЯ 9</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -6373,6 +6373,119 @@ function runFeatureTests(test){
 
 
 
+
+/* ===== v9: fixed A/B set counts, same-type progression, no automatic volume inflation ===== */
+(function(){
+  APP_VERSION=9;
+  try{applyAppVersionMetadata();}catch(e){}
+  var V9_TEMPLATES={
+    A:[
+      {name:'Подтягивания обратным хватом',n:3},
+      {name:'Жим гантелей лёжа на полу',n:3},
+      {name:'Тяга гантели одной рукой',n:3},
+      {name:'Отжимания от пола',n:2},
+      {name:'Жим штанги стоя',n:2},
+      {name:'Сгибание рук со штангой',n:2},
+      {name:'Разгибание гантели из-за головы одной рукой',n:2},
+      {name:'Подъём гантелей в стороны',n:2},
+      {name:'Разведение гантелей в наклоне',n:1}
+    ],
+    B:[
+      {name:'Подтягивания обратным хватом',n:2},
+      {name:'Жим гантелей лёжа на полу',n:3},
+      {name:'Тяга гантели одной рукой',n:2},
+      {name:'Отжимания от пола',n:2},
+      {name:'Жим штанги стоя',n:2},
+      {name:'Молотковые сгибания гантелей',n:2},
+      {name:'Разгибание гантели из-за головы одной рукой',n:2},
+      {name:'Подъём гантелей в стороны',n:3},
+      {name:'Разведение гантелей в наклоне',n:1}
+    ]
+  };
+  function v9Sum(code){return (WORKOUT_TEMPLATES[code]||[]).reduce(function(a,x){return a+(+x.n||0);},0);}
+  // Reassert exact templates and their descriptive labels.
+  WORKOUT_TEMPLATES.A=WORKOUT_TEMPLATES.A.map(function(x){return Object.assign({},x,{n:(V9_TEMPLATES.A.find(function(y){return y.name===x.name;})||{}).n||x.n});});
+  WORKOUT_TEMPLATES.B=WORKOUT_TEMPLATES.B.map(function(x){return Object.assign({},x,{n:(V9_TEMPLATES.B.find(function(y){return y.name===x.name;})||{}).n||x.n});});
+  WORKOUT_DAY_TITLES.A='Верх 2/2 · тяжёлый день A';
+  WORKOUT_DAY_TITLES.B='Верх 2/2 · объёмный день B';
+  WORKOUT_DAY_TITLES.C='Верх 2/2 · объёмный день B';
+  V16.UP=WORKOUT_TEMPLATES;V16.UPT=Object.assign({},WORKOUT_DAY_TITLES);
+  V16.apply=function(){WORKOUT_TEMPLATES=goals.program==='full'?V16.FULL:V16.UP;Object.assign(WORKOUT_DAY_TITLES,goals.program==='full'?V16.FT:V16.UPT);};
+  V16.progCard=function(){return V14.card('Сплит «Верх 2/2»','<div><b>Тренировки через день:</b> A → B → A → B.</div><div style="margin-top:5px;"><b>Тяжёлый день A:</b> 20 рабочих подходов · акцент на рабочие веса и прогрессию.</div><div style="margin-top:5px;"><b>Объёмный день B:</b> 19 рабочих подходов · акцент на качественные повторения и накопление объёма.</div><div style="margin-top:5px;">Количество подходов фиксировано. Прогрессия меняет только вес или повторы, но не добавляет подходы.</div><div style="margin-top:5px;">Разгибание гантели из-за головы выполняй только в безболезненной амплитуде. При повторении боли останови упражнение.</div>');};
+  // The app must not inflate the prescribed weekly volume by appending sets.
+  V22.autoVolume=function(){return;};
+  redistributeCancelledWorkoutVolume=function(){return {added:0,requested:0};};
+  // Find the latest completed performance of this exercise in the same A/B day type.
+  function lastSameType(name,date){
+    var code=workoutCodeForDate(date),hist=collectExerciseHistory(name)||[];
+    var xs=hist.filter(function(h){return h&&h.date<date&&h.sets&&h.done===true&&workoutCodeForDate(h.date)===code;});
+    xs.sort(function(a,b){return String(a.date).localeCompare(String(b.date));});
+    return xs.length?xs[xs.length-1]:null;
+  }
+  // Use the smallest physically available increase, not an arbitrary +10% threshold.
+  equipmentNextWeight10=function(name,current){
+    var isDb=isDumbbellExercise(name),cfg=isDb?equipmentConfig.dumbbell:equipmentConfig.barbell;
+    var base=isDb?(+cfg.handle||0):(+cfg.bar||0),plates=equipmentPlatePool(isDb,isSingleDumbbell(name));
+    var sums=[0];
+    plates.forEach(function(pl){var before=sums.slice();for(var n=1;n<=pl.count;n++)before.forEach(function(v){sums.push(Math.round((v+n*(+pl.weight))*100)/100);});sums=Array.from(new Set(sums)).slice(0,10000);});
+    var vals=sums.map(function(v){return Math.round((base+v)*100)/100;}).filter(function(v){return v>Number(current)+0.001;});
+    return vals.length?Math.min.apply(null,vals):null;
+  };
+  var previousPlanForExercise=planForExercise;
+  planForExercise=function(item,date){
+    var code=workoutCodeForDate(date),wanted=Math.max(1,+item.n||1),last=lastSameType(item.name,date),r;
+    if(last){
+      var actual=parseSetArray(last.sets||'');
+      if(actual.length>wanted)actual=actual.slice().sort(function(a,b){return b-a;}).slice(0,wanted);
+      while(actual.length<wanted)actual.push(actual.length?actual[actual.length-1]:8);
+      var adapted=Object.assign({},last,{sets:actual.join('/')});
+      var next=calculateNextSessionPlan(adapted,item.name,{high:false,sessions:0,sets:0,plateaus:0});
+      if(next){
+        next.sets=fitSets(next.sets,wanted);
+        if(/минимум на 10%|примерно на 10%/i.test(next.text||''))next.text=next.text.replace(/минимум на 10%/ig,'на минимальный доступный шаг').replace(/примерно на 10%/ig,'на минимальный доступный шаг');
+        r={weight:next.weight,sets:next.sets,text:(next.text||'')+' Сравнение — с предыдущим днём '+code+' этого сплита.',fromDate:last.date};
+      }
+    }
+    if(!r){
+      var start=item.start||{sets:Array(wanted).fill(8).join('/')};
+      r={weight:start.weight!=null?start.weight:(isBodyweightName(item.name)?(bodyKgAtDate(date)||bodyKgNow()):null),sets:fitSets(start.sets,wanted),text:'Стартовая цель для дня '+code+'. Сравниваем прогресс только с предыдущим днём того же типа.'};
+    }
+    r.sets=fitSets(r.sets,wanted);
+    // Exact planned set count is authoritative even when fatigue/MEV heuristics suggest cutting volume.
+    return r;
+  };
+  // Ensure the visible day heading never calls B a light day.
+  var baseRenderWorkouts=renderWorkoutsTab;
+  renderWorkoutsTab=function(content,fab){
+    baseRenderWorkouts(content,fab);
+    content.querySelectorAll('.section-title span').forEach(function(h){h.textContent=h.textContent.replace(/ЛЁГКИЙ ДЕНЬ B|ЛЕГКИЙ ДЕНЬ B/gi,'ОБЪЁМНЫЙ ДЕНЬ B');});
+    content.querySelectorAll('details').forEach(function(d){var q=d.querySelector('summary');if(q&&/План на неделю вперёд|Автоплан недели/.test(q.textContent))d.remove();});
+  };
+  // Clamp already-generated future auto plans to the exact template counts; preserve completed/manual data.
+  var refreshKey='v9FixedSetCountsAndTypeProgression';
+  if(!sGet(refreshKey,false)){
+    var today=todayStr();
+    for(var i=0;i<=21;i++){
+      var day=shiftDate(today,i);if(isPlanCustom(day))continue;
+      if(i===0){var flow=sGet(workoutFlowKey(day),null);if(flow&&flow.status!=='finished')continue;}
+      var rows=(getWorkouts(day)||[]).slice(),code=workoutCodeForDate(day),tpl=WORKOUT_TEMPLATES[code]||[],changed=false;
+      rows.forEach(function(w){
+        if(!w||w.done||w.planned!==true||w.auto!==true)return;
+        var item=tpl.find(function(x){return resolveExerciseReplacement(x.name)===resolveExerciseReplacement(w.name);});
+        if(!item)return;
+        var key=w.targetSets?'targetSets':'sets',old=String(w[key]||''),fixed=fitSets(old,item.n);
+        if(fixed!==old){w.targetSets=fixed;w.advice=(w.advice?w.advice+' ':'')+'Количество подходов приведено к фиксированному плану '+item.n+'.';changed=true;}
+        var cleanAdvice=String(w.advice||'').replace(/\s*Автоматически добавлен 1 подход:[^.]*(?:\.|$)/gi,'').replace(/\s*Лёгкий день:[^.]*\./gi,' Объёмный день: качественные повторы без увеличения числа подходов.').trim();
+        if(cleanAdvice!==String(w.advice||'')){w.advice=cleanAdvice;changed=true;}
+      });
+      if(changed)saveWorkouts(day,rows);
+    }
+    sSet(refreshKey,true);
+  }
+  // A/B plan integrity check (expected 20 / 19 working sets).
+  window.V9_WORKOUT_AUDIT={A:v9Sum('A'),B:v9Sum('B'),expectedA:20,expectedB:19};
+})();
+
 try{render();}catch(e){console.error(e);}
 /* ---- v26: подсказки и автоматика ---- */
 function pauseList(){var a=sGet('pauses',[]);return Array.isArray(a)?a:[];}
@@ -6670,7 +6783,90 @@ renderReportTab=function(content,fab){
 
 try{render();}catch(e){console.error(e);}
 (function(){var el=document.getElementById('storageStatus');if(!el)return;function f(){el.parentNode.style.display=/активна/.test(el.textContent)?'none':'';}new MutationObserver(f).observe(el,{childList:true,characterData:true,subtree:true});f();})();
+
+/* ===== v10: MEV-based volume progression with confirmed plateau ===== */
+(function(){
+  APP_VERSION=10;
+  try{applyAppVersionMetadata();}catch(e){}
+  // User-approved starting weekly MEV ranges. Begin at each lower bound.
+  var V10_MEV={
+    'Грудь':{min:8,max:10,aliases:['Грудь']},
+    'Спина':{min:8,max:10,aliases:['Широчайшие','Верх спины','Спина']},
+    'Дельты':{min:6,max:8,aliases:['Средняя дельта','Задняя дельта']},
+    'Передняя дельта':{min:0,max:0,aliases:['Передняя дельта']},
+    'Бицепс':{min:6,max:8,aliases:['Бицепс']},
+    'Трицепс':{min:4,max:6,aliases:['Трицепс']},
+    'Квадрицепс':{min:6,max:8,aliases:['Квадрицепс']},
+    'Бицепс бедра':{min:4,max:6,aliases:['Задняя поверхность бедра','Бицепс бедра']},
+    'Ягодицы':{min:0,max:4,aliases:['Ягодицы']},
+    'Икры':{min:6,max:8,aliases:['Икры']},
+    'Пресс':{min:0,max:6,aliases:['Пресс','Кор']},
+    'Трапеции':{min:0,max:4,aliases:['Трапеции']},
+    'Предплечья':{min:0,max:4,aliases:['Предплечья']}
+  };
+  MUSCLE_MEV={'Грудь':8,'Широчайшие':8,'Верх спины':8,'Бицепс':6,'Брахиалис':6,'Плечевая':6,'Трицепс':4,'Средняя дельта':3,'Задняя дельта':3,'Передняя дельта':0,'Квадрицепс':6,'Задняя поверхность бедра':4,'Ягодицы':0,'Икры':6,'Пресс':0,'Кор':0,'Трапеции':0,'Предплечья':0};
+  function v10WeekKey(){return weekDates(todayStr())[0];}
+  function v10GroupLoad(group){
+    var load=weeklyMuscleLoad(7),cfg=V10_MEV[group];if(!cfg)return 0;
+    if(group==='Спина')return Math.max(+load['Широчайшие']||0,+load['Верх спины']||0,+load['Спина']||0);
+    return cfg.aliases.reduce(function(a,k){return a+(+load[k]||0);},0);
+  }
+  function v10ExerciseMatchesGroup(name,group){
+    var p=exerciseMuscleProfile(name),cfg=V10_MEV[group];if(!cfg)return false;
+    return (p.primary||[]).some(function(m){return cfg.aliases.indexOf(m)>=0;});
+  }
+  function v10PlateauForGroup(group,plateaus){
+    return (plateaus||[]).some(function(x){return v10ExerciseMatchesGroup(x.name,group);});
+  }
+  // Select an existing movement; never invent a new exercise to fill a volume target.
+  function v10Target(group){
+    var order={
+      'Грудь':[['A','Жим гантелей лёжа на полу'],['B','Жим гантелей лёжа на полу'],['A','Отжимания от пола']],
+      'Спина':[['A','Тяга гантели одной рукой'],['B','Тяга гантели одной рукой'],['A','Подтягивания обратным хватом']],
+      'Дельты':[['B','Подъём гантелей в стороны'],['A','Подъём гантелей в стороны'],['B','Разведение гантелей в наклоне']],
+      'Бицепс':[['A','Сгибание рук со штангой'],['B','Молотковые сгибания гантелей']],
+      'Трицепс':[['A','Разгибание гантели из-за головы одной рукой'],['B','Разгибание гантели из-за головы одной рукой']],
+      'Квадрицепс':[], 'Бицепс бедра':[], 'Ягодицы':[], 'Икры':[], 'Пресс':[], 'Трапеции':[], 'Предплечья':[]
+    }[group]||[];
+    for(var i=0;i<order.length;i++){var d=order[i][0],name=order[i][1],tpl=WORKOUT_TEMPLATES[d]||[];if(tpl.some(function(x){return x.name===name&&v10ExerciseMatchesGroup(x.name,group);}))return {day:d,name:name};}
+    return null;
+  }
+  var v10Base={A:(WORKOUT_TEMPLATES.A||[]).map(function(x){return Object.assign({},x);}),B:(WORKOUT_TEMPLATES.B||[]).map(function(x){return Object.assign({},x);})};
+  function v10ApplyStoredExtras(){
+    WORKOUT_TEMPLATES.A=v10Base.A.map(function(x){return Object.assign({},x);});
+    WORKOUT_TEMPLATES.B=v10Base.B.map(function(x){return Object.assign({},x);});
+    var extras=goals._v10MevExtras||{};
+    Object.keys(extras).forEach(function(g){var e=extras[g]||{},d=e.day,name=e.name,n=Math.max(0,Math.min(4,+e.count||0));if(!d||!name||!n)return;var item=(WORKOUT_TEMPLATES[d]||[]).find(function(x){return x.name===name;});if(item)item.n=(+item.n||1)+n;});
+  }
+  var v10OldApply=V16.apply;
+  V16.apply=function(){if(v10OldApply)v10OldApply();v10ApplyStoredExtras();};
+  // Persist the selected group increments; at most one set per group per week.
+  V22.autoVolume=function(){
+    if(goals._v10MevCheckWeek===v10WeekKey())return;
+    var week=v10WeekKey(),extras=goals._v10MevExtras||{},stamps=goals._v10MevWeek||{},plateaus=[];
+    try{plateaus=exercisePlateaus(56)||[];}catch(e){}
+    Object.keys(V10_MEV).forEach(function(group){
+      var cfg=V10_MEV[group];if(!cfg||cfg.max<=cfg.min||!v10PlateauForGroup(group,plateaus))return;
+      if(stamps[group]===week)return;
+      var current=v10GroupLoad(group),extra=extras[group]||{},count=+extra.count||0;
+      // Do not increase merely because a single week is below MEV; require a confirmed plateau.
+      // Stay within the agreed initial range. Beyond its upper edge requires a separate reassessment.
+      if(current<cfg.min||current>=cfg.max||count>=cfg.max-cfg.min)return;
+      var target=v10Target(group);if(!target)return;
+      extras[group]={day:target.day,name:target.name,count:count+1};stamps[group]=week;
+    });
+    goals._v10MevExtras=extras;goals._v10MevWeek=stamps;goals._v10MevCheckWeek=week;
+    sSet('goals',goals);
+    v10ApplyStoredExtras();
+  };
+  // Use the selected starting ranges for all volume summaries and diagnostics.
+  window.V10_MEV_RANGES=V10_MEV;
+  window.V10_MEV_STATUS=function(){var out={};Object.keys(V10_MEV).forEach(function(g){var c=V10_MEV[g];out[g]={weeklyEffectiveSets:round(v10GroupLoad(g)),start:c.min,upper:c.max,extraSets:(goals._v10MevExtras&&goals._v10MevExtras[g]?+goals._v10MevExtras[g].count||0:0)};});return out;};
+  v10ApplyStoredExtras();
+  APP_VERSION=10;try{applyAppVersionMetadata();}catch(e){}
+})();
+try{render();}catch(e){console.error(e);}
 </script>
 </body>
 </html>
-<!-- v8 release: final Upper 2/2 heavy A (20 sets) + volume B (19 sets). -->
+<!-- v10 release: MEV-based volume progression after confirmed plateau. -->

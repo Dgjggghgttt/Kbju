@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="КБЖУ v19">
-<meta name="application-version" content="19">
+<meta name="application-version" content="7">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -232,7 +232,7 @@
   <div class="app-build-tag" aria-label="Версия приложения 6">
     <span class="app-build-name">КБЖУ · ТРЕКЕР ФОРМЫ</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 6</span>
+    <span class="app-build-version">ВЕРСИЯ 7</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -249,7 +249,7 @@
 
 <script>
 /* ---------------- storage helpers (robust for iOS) ---------------- */
-var APP_VERSION = 6;
+var APP_VERSION = 8;
 var DATA_SCHEMA_VERSION = 15;
 function applyAppVersionMetadata(){
   document.title="КБЖУ — трекер формы v"+APP_VERSION;
@@ -673,37 +673,40 @@ function workoutCodeForDate(date){
 // жим, плечи и обе группы рук. 16 рабочих подходов за занятие.
 var WORKOUT_TEMPLATES = {
   A: [
-    {name:'Подтягивания обратным хватом', n:2, bw:true, start:{sets:'5/5'}},
+    {name:'Подтягивания обратным хватом', n:3, bw:true, start:{sets:'6/6/5'}},
     {name:'Жим гантелей лёжа на полу', n:3, start:{weight:20, sets:'8/8/8'}},
     {name:'Тяга гантели одной рукой', n:2, start:{weight:18, sets:'8/8'}},
+    {name:'Отжимания от пола', n:2, bw:true, start:{sets:'10/10'}},
     {name:'Жим штанги стоя', n:2, start:{weight:27, sets:'8/8'}},
     {name:'Сгибание рук со штангой', n:2, start:{weight:27, sets:'8/8'}},
-    {name:'Разгибания на трицепс', n:2, start:{weight:7.5, sets:'10/10'}},
+    {name:'Разгибание гантели из-за головы одной рукой', n:2, start:{weight:4.25, sets:'10/10'}},
     {name:'Подъём гантелей в стороны', n:2, start:{weight:3, sets:'12/12'}},
-    {name:'Разведение гантелей в наклоне', n:1, start:{weight:3, sets:'12'}}
+    {name:'Разведение гантелей в наклоне', n:2, start:{weight:3, sets:'12/12'}}
   ],
   B: [
     {name:'Подтягивания обратным хватом', n:2, bw:true, start:{sets:'5/5'}},
-    {name:'Жим гантелей лёжа на полу', n:3, start:{weight:20, sets:'8/8/8'}},
-    {name:'Тяга гантели одной рукой', n:2, start:{weight:18, sets:'8/8'}},
-    {name:'Жим штанги стоя', n:2, start:{weight:27, sets:'8/8'}},
+    {name:'Жим гантелей лёжа на полу', n:2, start:{weight:20, sets:'10/10'}},
+    {name:'Тяга гантели одной рукой', n:2, start:{weight:18, sets:'10/10'}},
+    {name:'Отжимания от пола', n:1, bw:true, start:{sets:'10'}},
+    {name:'Жим штанги стоя', n:1, start:{weight:24, sets:'10'}},
     {name:'Молотковые сгибания гантелей', n:2, start:{weight:11, sets:'10/10'}},
-    {name:'Разгибания на трицепс', n:2, start:{weight:7.5, sets:'10/10'}},
-    {name:'Подъём гантелей в стороны', n:2, start:{weight:3, sets:'12/12'}},
-    {name:'Разведение гантелей в наклоне', n:1, start:{weight:3, sets:'12'}}
+    {name:'Разгибание гантели из-за головы одной рукой', n:1, start:{weight:4.25, sets:'12'}},
+    {name:'Подъём гантелей в стороны', n:2, start:{weight:3, sets:'15/15'}},
+    {name:'Разведение гантелей в наклоне', n:1, start:{weight:3, sets:'15'}}
   ],
   C: [
     {name:'Подтягивания обратным хватом', n:2, bw:true, start:{sets:'5/5'}},
-    {name:'Жим гантелей лёжа на полу', n:3, start:{weight:20, sets:'8/8/8'}},
-    {name:'Тяга гантели одной рукой', n:2, start:{weight:18, sets:'8/8'}},
-    {name:'Жим штанги стоя', n:2, start:{weight:27, sets:'8/8'}},
-    {name:'Попеременное сгибание гантелей', n:2, start:{weight:10.75, sets:'10/10'}},
-    {name:'Разгибания на трицепс', n:2, start:{weight:7.5, sets:'10/10'}},
-    {name:'Подъём гантелей в стороны', n:1, start:{weight:3, sets:'12'}},
-    {name:'Разведение гантелей в наклоне', n:2, start:{weight:3, sets:'12/12'}}
+    {name:'Жим гантелей лёжа на полу', n:2, start:{weight:20, sets:'10/10'}},
+    {name:'Тяга гантели одной рукой', n:2, start:{weight:18, sets:'10/10'}},
+    {name:'Отжимания от пола', n:1, bw:true, start:{sets:'10'}},
+    {name:'Жим штанги стоя', n:1, start:{weight:24, sets:'10'}},
+    {name:'Молотковые сгибания гантелей', n:2, start:{weight:11, sets:'10/10'}},
+    {name:'Разгибание гантели из-за головы одной рукой', n:1, start:{weight:4.25, sets:'12'}},
+    {name:'Подъём гантелей в стороны', n:2, start:{weight:3, sets:'15/15'}},
+    {name:'Разведение гантелей в наклоне', n:1, start:{weight:3, sets:'15'}}
   ]
-};
-var WORKOUT_DAY_TITLES = {A:'Верх 2/2 · A — грудь и спина', B:'Верх 2/2 · B — плечи и руки', C:'Верх 2/2 · резерв'};
+}
+var WORKOUT_DAY_TITLES = {A:'Верх 2/2 · тяжёлый день A — грудь и спина', B:'Верх 2/2 · лёгкий день B — плечи и руки', C:'Верх 2/2 · лёгкий день B — плечи и руки'};
 
 function isBodyweightName(n){ return /подтяг|негатив|отжим|скручив|планк|подъ[её]м.*(ног|колен)|пресс|велосипед/i.test(n||''); }
 function bodyKgAtDate(date){
@@ -2817,9 +2820,7 @@ function workoutFlowCard(){
     var saved=st&&st.sessionId?trainingJournalList().find(function(x){return String(x.id)===String(st.sessionId);}):null;
     var done=st&&st.summary?st.summary:(saved&&saved.summary?saved.summary:null),extra='';
     if(done&&done.details&&done.details.length){extra=(done.completionReason?'<div style="font-size:12px;color:var(--muted);margin:7px 0;">Тренировка завершена досрочно'+(done.completionReason==='__unspecified'?'':': '+escapeHTML(done.completionReason))+'</div>':'')+'<div style="margin-top:8px;">'+done.details.map(function(x){var state=x.dataStatus==='not_performed'?'Не выполнялось · нет данных':(x.dataStatus==='partial'?'Выполнено частично · без оценки снижения':(x.drop?'Снижение результата ≥30%':'Результат без существенного снижения'));return '<div class="entry"><div class="name">'+escapeHTML(x.name)+'<div style="font-size:11px;color:var(--muted)">'+escapeHTML(x.sets)+' · '+state+'</div>'+(x.next?'<div style="font-size:11px;color:var(--green);margin-top:3px;">Следующая цель: '+escapeHTML(x.next)+'</div>':'<div style="font-size:11px;color:var(--muted);margin-top:3px;">Цель не пересчитывалась: нет достаточных данных.</div>')+'</div><div class="kcal">'+(x.volume||0)+' кг·повт.</div></div>';}).join('')+'</div>';}
-    var recent=trainingJournalList().filter(function(x){return x&&x.status==='finished'&&(x.sets||[]).length>0;}).sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))||(+b.started||0)-(+a.started||0);}).slice(0,5);
-    var recentHtml=recent.length?'<div style="margin:7px 0 9px;"><b style="font-size:12px;">Последние тренировки</b>'+recent.map(function(x){var sec=x.ended&&x.started?(x.ended-x.started)/1000:(x.summary&&x.summary.durationSeconds!=null?x.summary.durationSeconds:null);var count=(x.sets||[]).length;return '<div class="entry"><div class="name">'+escapeHTML(fmtDateHuman(x.date))+'<div style="font-size:11px;color:var(--muted);">'+count+' подходов'+(x.plannedSets?' · план '+x.plannedSets:'')+'</div></div><div class="kcal">'+(sec!=null?formatWorkoutDuration(sec):'время не записано')+'</div></div>';}).join('')+'</div>':'';
-    return '<div class="card" id="workoutFlowCard" style="margin-top:8px;padding:12px;"><b>🏋️ Режим тренировки</b>'+recentHtml+extra+'<div style="font-size:12px;color:var(--muted);margin:5px 0 9px;">Секундомер подходов, запись после каждого подхода и анализ результата.</div><button class="btn primary" id="workoutFlowStart" style="width:100%;">Начать тренировку</button></div>';
+    return '<div class="card" id="workoutFlowCard" style="margin-top:8px;padding:12px;">'+extra+'<button class="btn primary" id="workoutFlowStart" style="width:100%;">Начать тренировку</button></div>';
   }
   var cur=st.queue[st.index],resting=st.status==='rest',elapsed=resting?Math.max(0,Math.ceil((st.restEnd-Date.now())/1000)):Math.max(0,Math.floor((Date.now()-st.setStarted)/1000));
   var clock=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
@@ -3325,7 +3326,7 @@ function renderWorkoutsTab(content,fab){
   try{prepareWorkoutsForDate(currentDate);}catch(e){}
   var rows=getWorkouts(currentDate)||[],st=workoutFlowState(),stats=trainingJournalStats(7),all=trainingJournalList().slice().sort(function(a,b){return (b.started||0)-(a.started||0);}).slice(0,20);
   if(rows.some(function(w){return !w.id;})){rows=rows.map(function(w){return w.id?w:Object.assign({},w,{id:uid()});});saveWorkouts(currentDate,rows);}
-  var html='<div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><button class="btn ghost" id="workoutPrevDay" style="padding:5px 11px;">‹</button><span>Тренировки · '+fmtDateHuman(currentDate)+'</span><button class="btn ghost" id="workoutNextDay" style="padding:5px 11px;">›</button></div><button class="btn ghost" id="workoutToday" style="width:100%;margin-bottom:8px;">Перейти к сегодня</button>';
+  var html='<div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><button class="btn ghost" id="workoutPrevDay" style="padding:5px 11px;">‹</button><span>Верх 2/2 · '+(workoutCodeForDate(currentDate)==='A'?'ТЯЖЁЛЫЙ ДЕНЬ A':(workoutCodeForDate(currentDate)?'ЛЁГКИЙ ДЕНЬ B':'ДЕНЬ ОТДЫХА'))+' · '+fmtDateHuman(currentDate)+'</span><button class="btn ghost" id="workoutNextDay" style="padding:5px 11px;">›</button></div><button class="btn ghost" id="workoutToday" style="width:100%;margin-bottom:8px;">Перейти к сегодня</button>';
   var daySessions=trainingJournalList().filter(function(x){return x.date===currentDate&&(x.sets||[]).length>0;});
   var dayFact=daySessions.reduce(function(a,x){return a.concat(x.sets||[]);},[]);
   var dayFinished=daySessions.some(function(x){return x.status==='finished';});
@@ -3341,13 +3342,13 @@ function renderWorkoutsTab(content,fab){
   }else html+='<div class="empty">На этот день пока нет упражнений.</div>';
   html+='<button class="btn ghost" id="wAdd" style="width:100%;margin-top:8px;">＋ Добавить упражнение</button><button class="btn ghost" id="wSuggest" style="width:100%;margin-top:6px;">Подобрать упражнения</button><button class="btn ghost" id="wSeed" style="width:100%;margin-top:6px;">Подставить план с прогрессией</button><button class="btn ghost" id="wLibrary" style="width:100%;margin-top:6px;">База упражнений</button></div>';
   }
-   if(!dayFact.length&&rows.length)html+=planMevSummary()+'<button class="btn ghost" id="cancelPlannedWorkout" style="width:100%;margin:0 0 8px;">Отменить тренировку</button>';
+   if(!dayFact.length&&rows.length)html+='<button class="btn ghost" id="cancelPlannedWorkout" style="width:100%;margin:0 0 8px;">Отменить тренировку</button>';
    html+='<button class="btn ghost" id="workoutAddMeasure" style="width:100%;margin:0 0 8px;">＋ Замеры тела</button>';
   try{html+=V16.top();}catch(e){}html+=workoutFlowCard();
   html+=workoutRecoveryCardHTML(currentDate);
-  html+=workoutRestAnalysisCard()+renderTrainingHistoryBlock();
-  html+=renderTrainingInsights()+workoutHistoryReportCard()+muscleDevelopmentMap()+jointLoadCard()+tenPercentProjectionCard()+exerciseHistoryCard()+progressionMonitorCard()+upperBodyBalanceCard()+setEfficiencyCard()+nutritionTrainingRelationCard();
-  html+=strengthWeightCard()+progressPhotoCard();try{html+=v14TrainHTML();}catch(e){}
+  html+=renderTrainingHistoryBlock();
+  html+=renderTrainingInsights()+muscleDevelopmentMap()+jointLoadCard()+tenPercentProjectionCard()+exerciseHistoryCard()+progressionMonitorCard()+upperBodyBalanceCard()+setEfficiencyCard()+nutritionTrainingRelationCard();
+  html+=progressPhotoCard();try{html+=v14TrainHTML();}catch(e){}
   content.innerHTML=html;fab.innerHTML='';
   bindWorkoutFlow();bindProgressPhotos();bindExerciseHistory();bindMissedWorkout();bindWorkoutSessionClock();bindWorkoutRecovery(currentDate);
   content.querySelectorAll('[data-analytics-progress]').forEach(function(b){b.onclick=function(){openExerciseProgress(b.getAttribute('data-analytics-progress'));};});
@@ -6369,6 +6370,9 @@ function runFeatureTests(test){
   test('функции на месте',function(){return [openGoalsForm,exportData,importData,bindWeekPairHandlers].every(function(f){return typeof f==='function';});});
   test('1ПМ по Эпли',function(){return Math.abs(estimatedExerciseStrength({weight:60,sets:'10',done:true})-80)<0.01;});
 }
+
+
+
 try{render();}catch(e){console.error(e);}
 /* ---- v26: подсказки и автоматика ---- */
 function pauseList(){var a=sGet('pauses',[]);return Array.isArray(a)?a:[];}
@@ -6566,9 +6570,107 @@ renderReportTab=function(content,fab){
   box.querySelectorAll('[data-mod]').forEach(function(x){x.onchange=function(){var o=sGet('modulesOff',{})||{};o[x.dataset.mod]=!x.checked;sSet('modulesOff',o);};});
 };
 (function(){var go=function(){var st=sGet(workoutFlowKey(todayStr()),null),t=st&&st.status!=='finished'?'workouts':sGet('startTab','diary'),b=document.querySelector('[data-tab="'+t+'"]');if(b)b.click();};setTimeout(go,900);})();
+
+/* ===== v7: simplified training screen + analytics relocation ===== */
+// Keep the training screen focused on the current workout; all history remains accessible.
+renderTrainingHistoryBlock=function(){
+  var journal=trainingJournalList().slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))||(+b.started||+b.ended||0)-(+a.started||+a.ended||0);});
+  var byDate={};journal.forEach(function(x){var k=x.date||'Без даты';(byDate[k]||(byDate[k]=[])).push(x);});
+  var days=Object.keys(byDate).sort(function(a,b){return String(b).localeCompare(String(a));}).slice(0,40);
+  var html='<div class="section-title">История тренировок</div>';
+  if(!days.length)return html+'<div class="empty">История появится после первой тренировки.</div>';
+  function dayCard(date){
+    var parts=byDate[date],sessions=parts.filter(function(x){return (x.sets||[]).length>0;}),sets=sessions.reduce(function(a,x){return a.concat(x.sets||[]);},[]),cancelled=!sets.length&&parts.some(function(x){return x.status==='cancelled';});
+    var seen={},unique=[];sets.forEach(function(x){var sig=[exerciseMatchKey(x.name),+x.set||0,+x.weight||0,+x.reps||0].join('|');if(seen[sig])return;seen[sig]=1;unique.push(x);});sets=unique;
+    var startTimes=parts.map(function(x){return +x.started||0;}).filter(Boolean),endTimes=parts.map(function(x){return +x.ended||0;}).filter(Boolean),started=startTimes.length?Math.min.apply(null,startTimes):0,ended=endTimes.length?Math.max.apply(null,endTimes):0;
+    var session=Object.assign({},parts[0],{id:parts[0].id,date:date,sets:sets,started:started,ended:ended,status:sets.length?'finished':parts[0].status});
+    var by={};sets.forEach(function(x){var k=String(x.exerciseId||exerciseMatchKey(x.name));(by[k]||(by[k]={name:x.name||'Упражнение',sets:[]})).sets.push(x);});
+    var details='';
+    if(cancelled)details='<div style="font-size:12px;color:var(--muted);margin-top:7px;">Отменена'+(parts.find(function(x){return x.cancelReason;})?' · '+escapeHTML(parts.find(function(x){return x.cancelReason;}).cancelReason):'')+'</div>';
+    else details=Object.keys(by).map(function(k){var g=by[k],score=trainingExerciseScore(g.sets),prior=trainingSessionComparison(session,g.name),prev=prior?trainingExerciseScore(prior):null,comparable=prev&&((score.weight===0&&prev.weight===0)||(score.weight>0&&prev.weight>0)),arrow=!prev?'·':(!comparable?'·':(score.volume>prev.volume?'↑':(score.volume<prev.volume?'↓':'→'))),color=arrow==='↑'?'var(--green)':(arrow==='↓'?'var(--red)':'var(--muted)'),summary=g.sets.slice().sort(function(a,b){return (+a.set||0)-(+b.set||0);}).map(function(x,i){var dur=x.actualDurationSeconds,pause=x.actualRestSeconds;return (i+1)+' подход — '+x.reps+' раз'+(dur!=null?' ('+dur+' сек)':'')+(pause!=null?' · пауза '+pause+' сек':'');}).join(' · '),load=g.sets[0]&&g.sets[0].weight&&!isBodyweightName(g.name)?g.sets[0].weight+' кг · ':'',delta=prev&&comparable?' · '+(score.volume-prev.volume>0?'+':'')+(score.volume-prev.volume)+' '+(score.weight?'кг·повт.':'повт.'):' · нет сопоставимого сравнения';return '<div class="entry"><div class="name">'+escapeHTML(g.name)+'<div style="font-size:11px;color:var(--muted);">'+load+summary+delta+'</div></div><div class="kcal" style="color:'+color+';font-weight:700;">'+arrow+'</div></div>';}).join('');
+    var count=sets.length,actions='<button type="button" class="btn ghost" data-edit-session="'+escapeHTML(session.id)+'" style="width:100%;margin-top:9px;">'+(cancelled?'Изменить запись':'Редактировать тренировку')+'</button>';
+    if(!cancelled&&count)actions+='<button type="button" class="btn ghost" data-copy-session="day:'+escapeHTML(date)+'" style="width:100%;margin-top:6px;">Скопировать тренировку в план</button>';
+    return '<details class="card" style="margin-bottom:7px;padding:10px 12px;"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px;align-items:center;"><b>'+escapeHTML(fmtDateHuman(date))+'</b><span style="font-size:12px;color:var(--muted);">'+(cancelled?'Отменена':count+' подходов'+(started&&ended?' · длительность '+formatWorkoutDuration((ended-started)/1000):' · время не записано'))+'　⌄</span></summary>'+details+actions+'</details>';
+  }
+  var latest=days.slice(0,3).map(dayCard).join(''),older=days.slice(3).map(dayCard).join('');
+  return html+latest+(older?'<details class="card" style="margin-top:8px;"><summary style="cursor:pointer;font-weight:700;">Показать всю историю ('+days.length+' тренировок)</summary><div style="margin-top:9px;">'+older+'</div></details>':'');
+};
+// No weekly MEV card, weekly plan builder, or 1RM target card in the training tab.
+strengthGoalCard=function(){return '';};
+muscleDevelopmentMap=function(){return muscleDevelopmentMap0();};
+// A deload card is shown only when the existing objective rule detects both high fatigue and a plateau.
+V14.deload=function(){var fatigue=recentTrainingFatigue(),pl=exercisePlateaus(56).length,need=fatigue.high&&pl>=1;if(!need)return '';return V14.card('Разгрузочная неделя',V14.row('Тренировок за 7 дней',fatigue.sessions)+V14.row('Рабочих подходов за 7 дней',fatigue.sets)+V14.row('Плато в упражнениях',pl)+'<div style="margin-top:4px;"><b>Разгрузка рекомендуется:</b> временно сократить рабочие подходы примерно на треть.</div>'+V14.mu('Показано по сочетанию высокой нагрузки и плато.'));};
+// Preserve the intended unequal workload: A is genuinely heavy, B is genuinely light.
+V16.UPT={A:'Верх 2/2 · тяжёлый день A — грудь и спина',B:'Верх 2/2 · лёгкий день B — плечи и руки',C:'Верх 2/2 · лёгкий день B — плечи и руки'};
+V16.apply=function(){var full=goals.program==='full';WORKOUT_TEMPLATES=full?V16.FULL:V16.UP;Object.assign(WORKOUT_DAY_TITLES,full?V16.FT:V16.UPT);};
+V16.progCard=function(){var a=WORKOUT_TEMPLATES.A||[],b=WORKOUT_TEMPLATES.B||[],sa=a.reduce(function(q,x){return q+(+x.n||0);},0),sb=b.reduce(function(q,x){return q+(+x.n||0);},0);return V14.card('Сплит «Верх 2/2»','<div><b>Через день:</b> A → B → A → B.</div><div style="margin-top:5px;"><b>Тяжёлый день A:</b> '+sa+' рабочих подходов · основной стимул для груди и спины.</div><div style="margin-top:5px;"><b>Лёгкий день B:</b> '+sb+' рабочих подходов · меньше объёма, акцент на плечи и руки.</div><div style="margin-top:5px;">Грудь: жим гантелей с пола и отжимания. Отжимания начинай с комфортного числа повторений, оставляя 1–3 в запасе.</div><div style="margin-top:5px;">Разгибание гантели из-за головы возвращено с небольшим стартовым весом. Выполняй только без боли.</div>');};
+if(goals.schedule!=='alt'){goals.schedule='alt';sSet('goals',goals);}
+V16.apply();
+// One-time refresh of untouched auto-generated plans so upcoming days use the new A/B split.
+(function(){var key='v7UpperSplitPlansRefreshed';if(sGet(key,false))return;var t=todayStr();for(var i=0;i<15;i++){var d=shiftDate(t,i);if(isPlanCustom(d))continue;if(i===0){var flow=sGet(workoutFlowKey(d),null);if(flow&&flow.status!=='finished')continue;}var existing=getWorkouts(d)||[];if(!existing.length||existing.every(isAutoEmptyRow)){saveWorkouts(d,[]);prepareWorkoutsForDate(d);}}sSet(key,true);})();
+// Place 30-day workout stats, rest/repetition analysis, and strength/weight trends in Analytics.
+var _v7ReportBase=renderReportTab;
+renderReportTab=function(content,fab){
+  _v7ReportBase(content,fab);
+  content.insertAdjacentHTML('beforeend','<div class="section-title">Тренировки · аналитика</div>'+workoutRestAnalysisCard()+workoutHistoryReportCard()+strengthWeightCard());
+};
+
+
+/* ===== v8 FINAL: Верх 2/2 — тяжёлый A + объёмный B ===== */
+(function(){
+  // 20 sets in A and 19 sets in B. Both days are productive, neither is a recovery/light day.
+  WORKOUT_TEMPLATES={
+    A:[
+      {name:'Подтягивания обратным хватом',n:3,bw:true,start:{sets:'6/6/5'}},
+      {name:'Жим гантелей лёжа на полу',n:3,start:{weight:21.25,sets:'8/8/8'}},
+      {name:'Тяга гантели одной рукой',n:3,start:{weight:20,sets:'8/8/8'}},
+      {name:'Отжимания от пола',n:2,bw:true,start:{sets:'12/10'}},
+      {name:'Жим штанги стоя',n:2,start:{weight:27,sets:'8/8'}},
+      {name:'Сгибание рук со штангой',n:2,start:{weight:27,sets:'6/8'}},
+      {name:'Разгибание гантели из-за головы одной рукой',n:2,start:{weight:4.25,sets:'10/10'}},
+      {name:'Подъём гантелей в стороны',n:2,start:{weight:3,sets:'12/12'}},
+      {name:'Разведение гантелей в наклоне',n:1,start:{weight:3,sets:'15'}}
+    ],
+    B:[
+      {name:'Подтягивания обратным хватом',n:2,bw:true,start:{sets:'7/6'}},
+      {name:'Жим гантелей лёжа на полу',n:3,start:{weight:20,sets:'12/12/10'}},
+      {name:'Тяга гантели одной рукой',n:2,start:{weight:18,sets:'12/12'}},
+      {name:'Отжимания от пола',n:2,bw:true,start:{sets:'12/12'}},
+      {name:'Жим штанги стоя',n:2,start:{weight:24,sets:'10/10'}},
+      {name:'Молотковые сгибания гантелей',n:2,start:{weight:10.75,sets:'12/10'}},
+      {name:'Разгибание гантели из-за головы одной рукой',n:2,start:{weight:4.25,sets:'12/12'}},
+      {name:'Подъём гантелей в стороны',n:3,start:{weight:3,sets:'15/15/12'}},
+      {name:'Разведение гантелей в наклоне',n:1,start:{weight:3,sets:'15'}}
+    ],
+    C:[]
+  };
+  WORKOUT_DAY_TITLES={A:'Верх 2/2 · тяжёлый день A',B:'Верх 2/2 · объёмный день B',C:'Верх 2/2 · объёмный день B'};
+  V16.UP=WORKOUT_TEMPLATES;
+  V16.UPT=Object.assign({},WORKOUT_DAY_TITLES);
+  V16.apply=function(){WORKOUT_TEMPLATES=goals.program==='full'?V16.FULL:V16.UP;Object.assign(WORKOUT_DAY_TITLES,goals.program==='full'?V16.FT:V16.UPT);};
+  V16.progCard=function(){return V14.card('Сплит «Верх 2/2»','<div><b>Тренировки через день:</b> A → B → A → B.</div><div style="margin-top:5px;"><b>Тяжёлый день A:</b> 20 рабочих подходов · силовой акцент, преимущественно 6–10 повторений.</div><div style="margin-top:5px;"><b>Объёмный день B:</b> 19 рабочих подходов · больше повторений и накопление качественного объёма.</div><div style="margin-top:5px;">Грудь: жим гантелей с пола и отжимания. В отжиманиях ориентир — 10–15 повторений с запасом 1–3 повтора; когда 2 подхода по 15 становятся уверенными, усложняй рюкзаком.</div><div style="margin-top:5px;">Разгибание гантели из-за головы возвращено. Из-за прежнего дискомфорта выполняй только в безболезненной амплитуде; при повторении боли останови упражнение.</div>');};
+  V16.apply();
+  // Ensure the heading names B as a volume day, not a light day.
+  var oldRenderWorkouts=renderWorkoutsTab;
+  renderWorkoutsTab=function(content,fab){oldRenderWorkouts(content,fab);var h=content.querySelector('.section-title span');if(h)h.textContent=h.textContent.replace('ЛЁГКИЙ ДЕНЬ B','ОБЪЁМНЫЙ ДЕНЬ B');content.querySelectorAll('details').forEach(function(d){var q=d.querySelector('summary');if(q&&/План на неделю вперёд|Автоплан недели/.test(q.textContent))d.remove();});};
+  // Refresh only untouched, automatically generated future plans; preserve today's session and custom plans.
+  var key='v8Upper22FinalPlansRefreshed';
+  if(!sGet(key,false)){
+    var t=todayStr();
+    for(var i=1;i<=21;i++){
+      var d=shiftDate(t,i);if(isPlanCustom(d))continue;
+      var existing=getWorkouts(d)||[];
+      var keep=existing.filter(function(w){return !(w&&w.auto&&w.planned&&!w.done);});
+      if(keep.length!==existing.length)saveWorkouts(d,keep);
+      try{prepareWorkoutsForDate(d);}catch(e){}
+    }
+    sSet(key,true);
+  }
+})();
+
 try{render();}catch(e){console.error(e);}
 (function(){var el=document.getElementById('storageStatus');if(!el)return;function f(){el.parentNode.style.display=/активна/.test(el.textContent)?'none':'';}new MutationObserver(f).observe(el,{childList:true,characterData:true,subtree:true});f();})();
 </script>
 </body>
 </html>
-<!-- v6 release: Верх 2/2 split, every-other-day A/B, chest progression and triceps kickback; no service-worker registration; schema remains 15. -->
+<!-- v8 release: final Upper 2/2 heavy A (20 sets) + volume B (19 sets). -->

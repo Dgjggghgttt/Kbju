@@ -225,14 +225,14 @@
 .v3-metric{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
 .v3-metric:last-child{border-bottom:0}
 </style>
-<style>.app-build-tag .app-build-name,.app-build-version,.quick-date-nav{display:none!important}.app-build-tag{min-height:0!important;padding-top:env(safe-area-inset-top,0px)!important;padding-bottom:0!important;margin:0!important;height:auto!important}#storageStatus:empty{display:none}.receipt-date h1{font-size:15px!important;margin:0!important}.receipt{padding-top:4px!important;padding-bottom:0!important}</style>
+<style>.app-build-tag .app-build-name,.quick-date-nav{display:none!important}.app-build-version{display:inline-flex!important;align-items:center!important}.app-build-tag{min-height:0!important;padding:4px 12px!important;margin:0!important;height:auto!important;justify-content:flex-end!important}#storageStatus:empty{display:none}.receipt-date h1{font-size:15px!important;margin:0!important}.receipt{padding-top:4px!important;padding-bottom:0!important}</style>
 </head>
 <body>
 <div id="app">
-  <div class="app-build-tag" aria-label="Версия приложения 3">
+  <div class="app-build-tag" aria-label="Версия приложения 6">
     <span class="app-build-name">КБЖУ · ТРЕКЕР ФОРМЫ</span>
     <span id="storageStatus" style="font-size:10px;opacity:.85;flex:1;text-align:center;"></span>
-    <span class="app-build-version">ВЕРСИЯ 4</span>
+    <span class="app-build-version">ВЕРСИЯ 6</span>
   </div>
   <div class="receipt" id="receipt"></div>
   <div id="content"><div class="loading">Загрузка…</div></div>
@@ -249,7 +249,7 @@
 
 <script>
 /* ---------------- storage helpers (robust for iOS) ---------------- */
-var APP_VERSION = 5;
+var APP_VERSION = 6;
 var DATA_SCHEMA_VERSION = 15;
 function applyAppVersionMetadata(){
   document.title="КБЖУ — трекер формы v"+APP_VERSION;
@@ -665,8 +665,8 @@ function workoutCodeForDate(date){
   var anchor=new Date(WORKOUT_ROTATION_ANCHOR+'T00:00:00'),target=new Date(date+'T00:00:00');
   var diff=Math.round((target-anchor)/86400000);
   if(Math.abs(diff%2)!==0)return null;
-  var idx=((Math.floor(diff/2)%3)+3)%3;
-  return ['A','B','C'][idx];
+  var idx=((Math.floor(diff/2)%2)+2)%2;
+  return ['A','B'][idx];
 }
 
 // Сбалансированный верх в каждой тренировке: горизонтальная/вертикальная тяга,
@@ -703,7 +703,7 @@ var WORKOUT_TEMPLATES = {
     {name:'Разведение гантелей в наклоне', n:2, start:{weight:3, sets:'12/12'}}
   ]
 };
-var WORKOUT_DAY_TITLES = {A:'Верх тела A · акцент на базу', B:'Верх тела B · акцент на руки', C:'Верх тела C · акцент на плечи'};
+var WORKOUT_DAY_TITLES = {A:'Верх 2/2 · A — грудь и спина', B:'Верх 2/2 · B — плечи и руки', C:'Верх 2/2 · резерв'};
 
 function isBodyweightName(n){ return /подтяг|негатив|отжим|скручив|планк|подъ[её]м.*(ног|колен)|пресс|велосипед/i.test(n||''); }
 function bodyKgAtDate(date){
@@ -2261,6 +2261,7 @@ var EXERCISE_LIBRARY = [
 {id:'hammer-curl',name:'Молотковые сгибания гантелей',gear:'Гантели',muscle:'Брахиалис и бицепс',level:'Начальный',group:'Бицепс',kind:'hammer',rom:'Внизу почти полностью выпрями локоть; вверху согни его без разворота кисти и движения плеча.',steps:['Держи гантели вдоль тела нейтральным хватом: ладони обращены друг к другу.','Согни локти и подними гантели, сохраняя нейтральное положение кистей.','Медленно опусти гантели в исходное положение.'],cues:['Держи локти около корпуса.','Не раскачивай туловище.','Не поднимай плечи к ушам.'],image:'https://diary-workout.ru/stc/exr/32/img1280x800.jpg',source:'https://diary-workout.ru/exercises/32/'},
 {id:'concentration-curl',name:'Концентрированное сгибание гантели',gear:'Гантели',muscle:'Бицепс',level:'Начальный',group:'Бицепс',kind:'curl',rom:'Разгибай локоть почти полностью и сгибай до максимума без отрыва плеча от внутренней стороны бедра.',steps:['Сядь, слегка наклони корпус и упрись локтем рабочей руки во внутреннюю сторону бедра.','Согни локоть, поднимая гантель к плечу.','Опусти гантель медленно, сохраняя неподвижное плечо.'],cues:['Не раскачивай корпус.','Не дави локтем чрезмерно в бедро.','Используй вес, который позволяет контролировать нижнюю фазу.'],image:'https://diary-workout.ru/stc/exr/26/img1280x800.jpg',source:'https://diary-workout.ru/exercises/26/'},
 {id:'overhead-triceps-db',name:'Разгибание гантели из-за головы одной рукой',gear:'Гантели',muscle:'Трицепс',level:'Начальный',group:'Трицепс',kind:'overhead_triceps',rom:'Согни локоть, опуская гантель за голову; затем разогни руку вверх, сохраняя плечо неподвижным.',steps:['Сядь устойчиво. Возьми гантель одной рукой и подними её над головой.','Удерживая плечо вертикально, согни локоть и опусти гантель за голову.','Разогни локоть и верни гантель в верхнее положение.'],cues:['Не прогибай поясницу.','Не разводи локти насильно и не своди их через дискомфорт.','Не превращай движение в жим плечами.'],image:'https://diary-workout.ru/stc/exr/49/img1280x800.jpg',source:'https://diary-workout.ru/exercises/49/'},
+{id:'triceps-kickback',name:'Кикбэк с гантелью одной рукой',gear:'Гантели',muscle:'Трицепс',level:'Начальный',group:'Трицепс',kind:'kickback',rom:'Удерживай плечо и локоть около корпуса; разгибай только локоть, затем медленно возвращай предплечье.',steps:['Наклони корпус вперёд, слегка согни колени и упрись свободной рукой в бедро.','Подними локоть рабочей руки вдоль корпуса примерно до линии туловища.','Разогни локоть, отведя гантель назад; затем медленно верни предплечье, не раскачивая плечо.'],cues:['Не поднимай плечо и не раскачивай корпус.','Используй небольшой вес и контролируй возвращение.','Если появляется боль в плече или локте — прекрати упражнение.'],image:'',source:''},
 {id:'floorpress-db',name:'Жим гантелей лёжа на полу',gear:'Гантели',muscle:'Грудь',level:'Начальный',group:'Грудь',kind:'floorpress',rom:'Опускай плечи до мягкого касания пола; не проваливай локти ниже уровня корпуса.',steps:['Ляг на пол, согни ноги, удерживай гантели над грудью нейтральным или прямым хватом.','Опускай локти к полу под контролем.','Выжми гантели вверх, не сталкивая их резко друг с другом.'],cues:['Не отбивай локти от пола.','Сохраняй устойчивые запястья.','Выбирай вес, который можешь безопасно поднять и опустить самостоятельно.'],image:'',source:'https://diary-workout.ru/exercises/'},
 {id:'close-floorpress',name:'Узкий жим штанги лёжа на полу',gear:'Штанга',muscle:'Трицепс',level:'Средний',group:'Трицепс',kind:'closepress',rom:'Опускай гриф до мягкого касания плечами/трицепсами пола; запястья остаются над локтями.',steps:['Ляг на пол и возьми штангу хватом немного уже обычного жима, но без дискомфорта в кистях.','Опускай гриф к нижней части груди, локти держи ближе к корпусу.','Выжми гриф вверх, не отбивая руки от пола.'],cues:['Не используй чрезмерно узкий хват.','Не заламывай запястья.','Не ударяй локтями о пол.'],image:'',source:'https://diary-workout.ru/exercises/'},
 {id:'barbell-reverse-curl',name:'Обратное сгибание рук со штангой',gear:'Штанга',muscle:'Предплечья и брахиалис',level:'Средний',group:'Бицепс',kind:'curl',rom:'Опускай штангу почти до полного разгибания локтей; поднимай без раскачивания корпуса.',steps:['Встань прямо, возьми штангу хватом сверху примерно на ширине плеч.','Согни локти и подними гриф к нижней части груди, удерживая локти около корпуса.','Медленно опусти штангу в исходное положение.'],cues:['Не раскачивай туловище.','Держи кисти прямыми.','Не используй инерцию и чрезмерный вес.'],image:'https://diary-workout.ru/stc/exr/31/img1280x800.jpg',source:'https://diary-workout.ru/exercises/31/'},
@@ -2351,7 +2352,7 @@ function openExerciseMuscleBreakdown(workout){
 function exercisePrimaryMuscle(n){
   n=String(n).toLowerCase();
   if(/сгиб|молот|бицепс/.test(n))return 'Бицепс';
-  if(/узким|трицепс/.test(n))return 'Трицепс';
+  if(/узким|трицепс|кикбэк|kickback/.test(n))return 'Трицепс';
   if(/жим.*(пол|груд)|отжим/.test(n))return 'Грудь';
   if(/подтяг|тяга/.test(n))return 'Спина';
   return 'Плечи';
@@ -2556,7 +2557,7 @@ function weekPlanBlock(){
 }
 /* ===== Автоплан: строит полную сбалансированную тренировку по ротации через день ===== */
 var AUTO_MIN={'Бицепс':8,'Трицепс':6,'Грудь':8,'Широчайшие':8,'Верх спины':8,'Средняя дельта':6,'Задняя дельта':6,'Пресс':6};
-var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:3,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Разгибания на трицепс',n:3,start:{weight:7.5,sets:'10/10/10'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
+var AUTO_CAND={'Задняя дельта':{name:'Разведение гантелей в наклоне',n:3,start:{weight:3,sets:'12/12/12'}},'Средняя дельта':{name:'Подъём гантелей в стороны',n:3,start:{weight:5.5,sets:'12/12/12'}},'Пресс':{name:'Скручивания на полу',n:3,bw:true,start:{weight:null,sets:'15/15/15'}},'Трицепс':{name:'Кикбэк с гантелью одной рукой',n:3,start:{weight:4.25,sets:'12/12/12'}},'Бицепс':{name:'Молотковые сгибания гантелей',n:3,start:{weight:9,sets:'12/12/12'}}};
 window.autoPlanWeek=function(){
   var d=weekPlanData(currentDate),today=todayStr(),changes=[];
   // Кнопка «Автоплан недели» формирует полные тренировки A/B/C по ротации через день.
@@ -4370,6 +4371,7 @@ function fillExerciseMuscles(){
 }
 function exerciseMuscleRules(name){
   var n=(name||'').toLowerCase();
+  if(/кикбэк|kickback/.test(n)) return {primary:['Трицепс'],secondary:[]};
   if(/планк|подъ[её]м.*ног|подъ[её]м.*колен|скручив|пресс|велосипед|твист|ролик|вакуум|складк/.test(n)) return /планк|вакуум/.test(n)?{primary:['Кор'],secondary:[['Пресс',0.5]]}:{primary:['Пресс'],secondary:[['Кор',0.5]]};
   if(/разгиб|француз/.test(n) && !/спин|ног/.test(n)) return {primary:['Трицепс'],secondary:[]};
   if(/развед|разводк|задн.*дельт/.test(n) && /наклон|задн/.test(n)) return {primary:['Задняя дельта'],secondary:[['Верх спины',0.5],['Трапеции',0.25]]};
@@ -4675,36 +4677,40 @@ V14.report=function(){var h='';[['V15','maintCard'],['V14','acc'],['V15','revCar
 /* ===== v18: автоматический план к лету 2027 и сбалансированный верх ===== */
 V16.UP={
 A:[
-{name:'Подтягивания обратным хватом',n:2,bw:true,start:{sets:'5/5'}},
-{name:'Жим гантелей лёжа на полу',n:3,start:{weight:20,sets:'8/8/8'}},
+{name:'Подтягивания обратным хватом',n:3,bw:true,start:{sets:'6/6/6'}},
+{name:'Жим гантелей лёжа на полу',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Тяга гантели одной рукой',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Жим штанги стоя',n:2,start:{weight:27,sets:'8/8'}},
-{name:'Подъём гантелей в стороны',n:3,start:{weight:3,sets:'12/12/12'}},
-{name:'Сгибание рук со штангой',n:2,start:{weight:24,sets:'10/10'}},
-{name:'Разгибания на трицепс',n:2,start:{weight:9,sets:'10/10'}},
-{name:'Разведение гантелей в наклоне',n:1,start:{weight:3,sets:'12'}}
+{name:'Отжимания от пола',n:2,bw:true,start:{sets:'12/10'}},
+{name:'Подъём гантелей в стороны',n:2,start:{weight:6.5,sets:'10/10'}},
+{name:'Разведение гантелей в наклоне',n:2,start:{weight:4.75,sets:'12/12'}},
+{name:'Сгибание рук со штангой',n:2,start:{weight:24,sets:'8/8'}},
+{name:'Кикбэк с гантелью одной рукой',n:2,start:{weight:4.25,sets:'12/12'}}
 ],
 B:[
-{name:'Подтягивания обратным хватом',n:2,bw:true,start:{sets:'5/5'}},
-{name:'Жим гантелей лёжа на полу',n:3,start:{weight:20,sets:'8/8/8'}},
+{name:'Подтягивания обратным хватом',n:2,bw:true,start:{sets:'6/6'}},
+{name:'Жим гантелей лёжа на полу',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Тяга гантели одной рукой',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Жим штанги стоя',n:2,start:{weight:27,sets:'8/8'}},
-{name:'Подъём гантелей в стороны',n:3,start:{weight:3,sets:'12/12/12'}},
+{name:'Отжимания от пола',n:2,bw:true,start:{sets:'12/10'}},
+{name:'Подъём гантелей в стороны',n:2,start:{weight:6.5,sets:'10/10'}},
+{name:'Разведение гантелей в наклоне',n:2,start:{weight:4.75,sets:'12/12'}},
 {name:'Молотковые сгибания гантелей',n:2,start:{weight:10.75,sets:'10/10'}},
-{name:'Разгибания на трицепс',n:2,start:{weight:9,sets:'10/10'}},
-{name:'Разведение гантелей в наклоне',n:1,start:{weight:3,sets:'12'}}
+{name:'Кикбэк с гантелью одной рукой',n:2,start:{weight:4.25,sets:'12/12'}}
 ],
+/* C оставлен как технический резерв для совместимости старых функций; ротация его не назначает. */
 C:[
-{name:'Подтягивания обратным хватом',n:2,bw:true,start:{sets:'5/5'}},
-{name:'Жим гантелей лёжа на полу',n:3,start:{weight:20,sets:'8/8/8'}},
+{name:'Подтягивания обратным хватом',n:3,bw:true,start:{sets:'6/6/6'}},
+{name:'Жим гантелей лёжа на полу',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Тяга гантели одной рукой',n:2,start:{weight:20,sets:'8/8'}},
 {name:'Жим штанги стоя',n:2,start:{weight:27,sets:'8/8'}},
-{name:'Подъём гантелей в стороны',n:3,start:{weight:3,sets:'12/12/12'}},
-{name:'Попеременное сгибание гантелей',n:2,start:{weight:10.75,sets:'10/10'}},
-{name:'Разгибания на трицепс',n:2,start:{weight:9,sets:'10/10'}},
-{name:'Разведение гантелей в наклоне',n:1,start:{weight:3,sets:'12'}}
+{name:'Отжимания от пола',n:2,bw:true,start:{sets:'12/10'}},
+{name:'Подъём гантелей в стороны',n:2,start:{weight:6.5,sets:'10/10'}},
+{name:'Разведение гантелей в наклоне',n:2,start:{weight:4.75,sets:'12/12'}},
+{name:'Сгибание рук со штангой',n:2,start:{weight:24,sets:'8/8'}},
+{name:'Кикбэк с гантелью одной рукой',n:2,start:{weight:4.25,sets:'12/12'}}
 ]};
-V16.UPT={A:'Верх A · грудь, спина, плечи, руки',B:'Верх B · баланс и задняя дельта',C:'Верх C · грудь, спина, плечи, руки'};
+V16.UPT={A:'Верх 2/2 · A — грудь и спина',B:'Верх 2/2 · B — плечи и руки',C:'Верх 2/2 · резерв'};
 MUSCLE_WEEK_TARGETS['Грудь']=[10,16];MUSCLE_WEEK_TARGETS['Широчайшие']=[8,14];MUSCLE_WEEK_TARGETS['Верх спины']=[8,14];
 MUSCLE_WEEK_TARGETS['Средняя дельта']=[8,14];MUSCLE_WEEK_TARGETS['Задняя дельта']=[4,8];
 MUSCLE_WEEK_TARGETS['Бицепс']=[7,12];MUSCLE_WEEK_TARGETS['Брахиалис']=[4,8];MUSCLE_WEEK_TARGETS['Трицепс']=[7,12];
@@ -4722,7 +4728,7 @@ for(var j=0;j<21;j++){try{prepareWorkoutsForDate(shiftDate(t,j));}catch(e){}}};
 function v16SetProgram(p){if(goals.program===p)return;goals.program=p;V16.apply();V17.regen();sSet('goals',goals);showToast(p==='full'?'Программа: фуллбоди':'Программа: только верх');render();}
 function v17SetSchedule(s){if((goals.schedule||'alt')===s)return;goals.schedule=s;V16.apply();V17.regen();sSet('goals',goals);showToast(s==='w3'?'Режим: 3 тренировки в неделю (пн, ср, пт)':(s==='w4'?'Режим: 4 тренировки в неделю (пн, вт, чт, сб)':'Режим: через день'));render();}
 
-V16.progCard=function(){var per=0;['A','B','C'].forEach(function(c){per+=WORKOUT_TEMPLATES[c].reduce(function(a,x){return a+x.n;},0);});per=Math.round(per/3);return V14.card('Автопрограмма · верх тела','<div><b>Тренировки через день</b> · в среднем 3–4 раза в неделю</div><div style="margin-top:5px;">'+per+' рабочих подходов за занятие · около '+Math.round(per*3.5)+' подходов в неделю</div><div style="margin-top:5px;">Грудь, спина, плечи и руки получают регулярную нагрузку. План и следующие цели по весу/повторениям обновляются автоматически по журналу.</div>'+V14.mu('Выполненные тренировки не переписываются. Будущие пустые автопланы пересобираются при обновлении программы.'));};
+V16.progCard=function(){var a=WORKOUT_TEMPLATES.A||[],b=WORKOUT_TEMPLATES.B||[],per=Math.round((a.reduce(function(q,x){return q+x.n;},0)+b.reduce(function(q,x){return q+x.n;},0))/2);return V14.card('Сплит «Верх 2/2»','<div><b>Тренировки через день</b> · чередование A/B, в среднем 3–4 занятия за 8 дней.</div><div style="margin-top:5px;">'+per+' рабочих подходов за занятие. Обе тренировки развивают грудь, спину, плечи и руки.</div><div style="margin-top:5px;"><b>A:</b> акцент на грудь и спину. <b>B:</b> баланс плеч, рук и верха.</div><div style="margin-top:5px;">Грудь: жим гантелей с пола + отжимания. Отжимания начинай примерно с 10–12 повторений, оставляя 1–3 повтора в запасе; когда уверенно дойдёшь до 15–20, усложняй вариант.</div>'+V14.mu('Жим штанги стоя оставлен в умеренном объёме, поскольку ранее ты его выполнял. Разгибание гантели из-за головы убрано; вместо него — кикбэк с локтем у корпуса. Если жим над головой или кикбэк вызывают боль, упражнение прекращай.'));};
 
 
 /* ---- v1: расширенная система анализа, прогноза и контроля качества ---- */
@@ -6525,6 +6531,21 @@ renderWorkoutsTab=function(content,fab){
   if(el('plateOrder'))el('plateOrder').onclick=function(){setOrder(rows.slice().sort(function(a,b){return isBodyweightName(a.name)-isBodyweightName(b.name)||/штанг/i.test(a.name)-/штанг/i.test(b.name)||(+a.weight||0)-(+b.weight||0);}));};
   content.querySelectorAll('[data-drag]').forEach(function(h){h.onpointerdown=function(e){h.setPointerCapture(e.pointerId);};h.onpointerup=function(e){var t=document.elementFromPoint(e.clientX,e.clientY),r=t&&t.closest('[data-row]');if(!r)return;var from=+h.dataset.drag,to=+r.dataset.row;if(from===to)return;var list=rows.slice();list.splice(to,0,list.splice(from,1)[0]);setOrder(list);};});
 };
+/* v6: apply the user's chosen Upper 2/2 split without touching completed history or today's session. */
+(function(){
+  if(goals.v6Upper22Applied)return;
+  goals.program='upper';goals.schedule='alt';goals.workoutSplit='Верх 2/2';goals.workoutAuto=true;goals.v6Upper22Applied=true;
+  try{V16.apply();}catch(e){}
+  for(var i=1;i<=21;i++){
+    var d=shiftDate(todayStr(),i);
+    if(isPlanCustom(d))continue;
+    var l=getWorkouts(d)||[],k=l.filter(function(w){return !(w&&w.auto&&w.planned&&!w.done);});
+    if(k.length!==l.length)saveWorkouts(d,k);
+    try{prepareWorkoutsForDate(d);}catch(e){}
+  }
+  sSet('goals',goals);
+})();
+
 var TAB_HINTS={diary:'Нажми на Б, Ж или У вверху, чтобы увидеть подробности.',weight:'Кнопка тренда убирает дневные колебания.',workouts:'Порядок, план на неделю и объяснение цели — внизу вкладки.',report:'Лишние модули выключаются в «Настройках».'};
 var _scroll={},_lastTab=null,_renderBase=render;
 render=function(){
@@ -6550,4 +6571,4 @@ try{render();}catch(e){console.error(e);}
 </script>
 </body>
 </html>
-<!-- v4 release: 20 feature suite; no service-worker registration; schema remains 15. -->
+<!-- v6 release: Верх 2/2 split, every-other-day A/B, chest progression and triceps kickback; no service-worker registration; schema remains 15. -->

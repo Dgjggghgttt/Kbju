@@ -226,6 +226,7 @@
 .v3-metric:last-child{border-bottom:0}
 </style>
 <style>.app-build-tag .app-build-name,.quick-date-nav{display:none!important}.app-build-version{display:inline-flex!important;align-items:center!important}.app-build-tag{min-height:0!important;padding:4px 12px!important;margin:0!important;height:auto!important;justify-content:flex-end!important}#storageStatus:empty{display:none}.receipt-date h1{font-size:15px!important;margin:0!important}.receipt{padding-top:4px!important;padding-bottom:0!important}</style>
+<style>.receipt.holiday{display:none!important}</style>
 </head>
 <body>
 <div id="app">
@@ -4858,6 +4859,8 @@ function collectAllData(){
     strengthGoals: sGet('strengthGoals', {}),
     pauses: sGet('pauses', []),
     trendOnly: sGet('trendOnly', false),
+    holidays: sGet('holidays', []),
+    holidayMaint: sGet('holidayMaint', null),
     setFlags: sGet('setFlags', {}),
     startTab: sGet('startTab', 'diary'),
     modulesOff: sGet('modulesOff', {})
@@ -5024,7 +5027,7 @@ function importData(ev){
         if(data.muscleVolumeTargets){sSet('muscleVolumeTargets',data.muscleVolumeTargets);}
         if(data.planCustom){Object.keys(data.planCustom).forEach(function(d){if(isValidISODate(d)&&data.planCustom[d])sSet('planCustom:'+d,1);});}
         if(data.recovery){Object.keys(data.recovery).forEach(function(d){if(isValidISODate(d))sSet('recovery:'+d,data.recovery[d]);});}
-        ['owedSets','drinkLog','refeedLog','suppLog','stepsLog','sleepLog','recoveryLog','sexActivityLog','smartCarbBudget','exerciseTechniqueNotes','rotationShifts','strengthGoals','pauses','trendOnly','setFlags','startTab','modulesOff'].forEach(function(k){if(data[k]!=null)sSet(k,data[k]);});
+        ['owedSets','drinkLog','refeedLog','suppLog','stepsLog','sleepLog','recoveryLog','sexActivityLog','smartCarbBudget','exerciseTechniqueNotes','rotationShifts','strengthGoals','pauses','trendOnly','holidays','holidayMaint','setFlags','startTab','modulesOff'].forEach(function(k){if(data[k]!=null)sSet(k,data[k]);});
       if(data.mealPlan){mealPlan=data.mealPlan;sSet('mealPlan',mealPlan);} if(Array.isArray(data.mealTemplates)){mealTemplates=data.mealTemplates;sSet('mealTemplates',mealTemplates);}
         if(data.shopChecked){shopChecked=data.shopChecked;sSet('shopChecked',shopChecked);}
         if(data.inventory){inventory=data.inventory;sSet('inventory',inventory);}
@@ -6507,8 +6510,8 @@ function weekStats(){
 function sortedWeights(){return (weightLog||[]).filter(function(w){return w.kg>0;}).slice().sort(function(a,b){return a.date.localeCompare(b.date);});}
 function dataGaps(){
   var food=0,w=sortedWeights().filter(function(x){return daysSince(x.date)<14;}).length;
-  for(var i=1;i<=14;i++)if(getDiary(shiftDate(todayStr(),-i)).length)food++;
-  var out=[];if(food<10)out.push('еда записана '+food+' из 14 дней');if(w<4)out.push('взвешиваний за 2 недели: '+w);return out;
+  var total=0;for(var i=1;i<=14;i++){var day=shiftDate(todayStr(),-i);if(isFreeDate(day))continue;total++;if(getDiary(day).length)food++;}
+  var out=[];if(food<Math.round(total*0.7))out.push('еда записана '+food+' из '+total+' дней');if(w<4)out.push('взвешиваний за 2 недели: '+w);return out;
 }
 function reminderList(){
   var out=[],w=sortedWeights(),m=(measureLog||[]).filter(function(x){return x.waist>0;}).map(function(x){return x.date;}).sort();
@@ -6865,6 +6868,47 @@ try{render();}catch(e){console.error(e);}
   v10ApplyStoredExtras();
   APP_VERSION=10;try{applyAppVersionMetadata();}catch(e){}
 })();
+/* ---- праздничный режим: еда не считается, вес и тренировки идут как обычно ---- */
+function holidayList(){var a=sGet('holidays',[]);return Array.isArray(a)?a:[];}
+function isFreeDate(d){return holidayList().some(function(p){return d>=p.start&&(!p.end||d<=p.end);});}
+function freeWithin(n){for(var i=0;i<n;i++)if(isFreeDate(shiftDate(todayStr(),-i)))return true;return false;}
+var _hdGet=getDiary,_hdRaw=false;
+getDiary=function(d){return !_hdRaw&&isFreeDate(d)?[]:_hdGet(d);};
+var _hdSave=saveDiary;
+saveDiary=function(d,e){if(!_hdRaw&&isFreeDate(d)){showToast('Праздничный день: еда не записывается');return false;}return _hdSave(d,e);};
+var _hdAll=collectAllData;
+collectAllData=function(){_hdRaw=true;try{return _hdAll.apply(this,arguments);}finally{_hdRaw=false;}};
+var _hdImport=importData;
+importData=function(){_hdRaw=true;try{return _hdImport.apply(this,arguments);}finally{_hdRaw=false;}};
+var _hdEst=estimateMaintenanceKcal;
+estimateMaintenanceKcal=function(){var f=sGet('holidayMaint',null);return f&&freeWithin(28)?f:_hdEst();};
+var _hdWin=V15.win;
+V15.win=function(n){return freeWithin(n)?null:_hdWin.apply(this,arguments);};
+var _hdSpike=spikeText;
+spikeText=function(){var w=sortedWeights(),b=w[w.length-1];return b&&(isFreeDate(b.date)||isFreeDate(shiftDate(b.date,-1)))?'':_hdSpike();};
+function holidayStart(start,end){
+  if(!freeWithin(28)){var m=_hdEst();if(m)sSet('holidayMaint',m);}
+  var l=holidayList();l.push({start:start,end:end||null});sSet('holidays',l);render();
+}
+function holidayStop(d){
+  sSet('holidays',holidayList().map(function(p){return d>=p.start&&(!p.end||d<=p.end)?{start:p.start,end:shiftDate(d,-1)}:p;}).filter(function(p){return !p.end||p.end>=p.start;}));render();
+}
+var _hdDiary=renderDiaryTab;
+renderDiaryTab=function(content,fab){
+  var d=currentDate;
+  if(isFreeDate(d)){
+    if(fab)fab.innerHTML='';
+    content.innerHTML='<div class="card"><b>🎄 Праздничный день</b><br>Еда не считается и не влияет на расчёты.<button class="btn primary" id="holWeight" style="width:100%;margin-top:10px">Записать вес</button><button class="btn ghost" id="holStop" style="width:100%;margin-top:8px">Вернуться к подсчёту с этого дня</button></div>';
+    document.getElementById('holWeight').onclick=openAddWeight;
+    document.getElementById('holStop').onclick=function(){holidayStop(d);};
+    return;
+  }
+  _hdDiary(content,fab);
+  content.insertAdjacentHTML('afterbegin','<details class="card"><summary>🎄 Праздники: не считать калории</summary><label>С <input type="date" id="holFrom" value="'+d+'"></label> <label>по <input type="date" id="holTo"></label><div style="font-size:12px">Пустое «по» — до отключения вручную.</div><button class="btn primary" id="holOn" style="width:100%;margin-top:8px">Включить</button></details>');
+  document.getElementById('holOn').onclick=function(){var a=document.getElementById('holFrom').value,b=document.getElementById('holTo').value;if(!a||b&&b<a){showToast('Проверь даты');return;}holidayStart(a,b);};
+};
+var _hdRender=render;
+render=function(){_hdRender.apply(this,arguments);var r=document.getElementById('receipt');if(r&&activeTab==='diary')r.classList.toggle('holiday',isFreeDate(currentDate));};
 try{render();}catch(e){console.error(e);}
 </script>
 </body>
